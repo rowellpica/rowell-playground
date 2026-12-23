@@ -1,0 +1,5 @@
+/* Only for people who open sitemap.xml in a browser. Search engines ignore it. */
+urlset { display: block; background: #0b1826; color: #f1f6fb; font: 16px/1.5 system-ui, sans-serif; padding: 24px; min-height: 100vh; }
+urlset::before { content: 'Sitemap for search engines'; display: block; font-size: 24px; font-weight: 700; margin-bottom: 16px; }
+url { display: block; padding: 8px 0; border-bottom: 1px solid #213c56; overflow-wrap: anywhere; }
+loc { display: block; } lastmod { display: block; color: #9db4ca; font-size: 14px; } lastmod::before { content: 'Updated '; }
