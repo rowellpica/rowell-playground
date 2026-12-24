@@ -16,7 +16,7 @@ const schema = (id) => `
     PRIMARY KEY (startup_id, voter));
   CREATE TABLE IF NOT EXISTS articles (
     id ${id}, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL,
-    body TEXT NOT NULL, kind TEXT NOT NULL,  -- 'summary' (written by AI) or 'archive' (old site)
+    body TEXT NOT NULL, kind TEXT NOT NULL,  -- 'summary' (written by AI), 'feature' (a longer profile) or 'archive' (old site)
     status TEXT NOT NULL, note TEXT, created TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS items (          -- stories seen in the feeds
     id ${id}, url TEXT UNIQUE NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL,

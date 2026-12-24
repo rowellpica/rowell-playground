@@ -42,6 +42,14 @@ The new www.pinoydev.net: a directory of Philippine startups and a daily news su
 
 In Claude Code, run `/pinoydev-refresh`. It checks all careers pages, writes up new startup news and publishes both. `/pinoydev-refresh draft` holds the news in `/admin` for approval; `jobs` or `news` does only that half. It uses `scripts/live.js`, which runs the site's own code on the server over SSH, so it only works from the home address.
 
+## Caching
+
+Styles, scripts and pictures are linked with a version, like `style.css?v=aa65b55042`. It is worked out from the contents of `public/` when the site starts, so it changes by itself whenever a file there does. Browsers keep versioned files for a year and check pages on every visit. Fonts have no version: give a changed font a new file name.
+
+## Featured articles
+
+A longer profile of one startup, labelled Featured. The newest one also leads the home page. Write it like `news/features/boardprep.json` (`"feature": true`), put any picture in `public/` and add it as a paragraph `![Caption](/static/name.png)`. Run `./deploy/update.sh` first, then `node scripts/live.js news FILE`.
+
 ## Making only a news file
 
 In Claude Code, run `/pinoydev-news`. It finds stories not handled before, writes them and saves `news/pinoydev-news-<date>.json`. Upload that at `/admin`. After launch, save `{"site": "https://www.pinoydev.net"}` as `news/config.json` so it checks the live site for duplicates.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import { open } from '../src/db.js';
 import { app } from '../src/server.js';
+import { importNews } from '../src/import.js';
 import { country } from '../src/geo.js';
 import { tidy, sync, posting, links, inPH, READERS } from '../src/jobs.js';
 import { stats, botName, today } from '../src/stats.js';
@@ -188,4 +189,20 @@ test('jobs: a founder post waits for approval, then ends', async () => {
   const cookie = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0]; assert.match(await (await get('/admin', { cookie })).text(), /boss@acme\.ph/);
   await post(`/admin/jobs/${id}/live`, {}, { cookie }); const t = await (await get('/jobs')).text(); assert.match(t, /Chef &lt;i&gt;/); assert.doesNotMatch(t, /boss@/);
   await db.run('UPDATE jobs SET expires = ? WHERE id = ?', '2020-01-01', id); assert.doesNotMatch(await (await get('/jobs')).text(), /Chef/);
+});
+test('features: label, picture, and no AI or archive note', async () => {
+  const src = [{ name: 'Acme', title: 'Home', url: 'https://acme.ph/feature', published: '2020-01-01' }];
+  const r = await importNews(db, { format: 'pinoydev-news', version: 1, articles: [{ feature: true, title: 'Inside the Zebra workshop', summary: 'A profile.', paragraphs: ['Hello <b>', '![A page](/static/share.png)', '![x](https://evil.co/a.png)'], sources: src }] });
+  const t = await (await get(`/news/${r.added[0].slug}`)).text();
+  assert.match(t, /Featured</); assert.match(t, /<img src="\/static\/share\.png\?v=\w+" alt="A page">/); assert.match(t, /Hello &lt;b&gt;/); assert.doesNotMatch(t, /AI wrote|archive\.|img src="https/);
+  const home = await (await get('/')).text(); assert.match(home, /class="spot card"><img src="\/static\/share\.png/); assert.equal(home.split('Inside the Zebra workshop').length, 2, 'on the home page once'); assert.match(home, /style\.css\?v=\w{10}"/);
+  assert.match(await (await get('/news')).text(), /Featured</); assert.equal((await db.one('SELECT created FROM articles WHERE slug = ?', r.added[0].slug)).created.slice(0, 4), now.slice(0, 4));
+});
+test('caching: pages are always checked, versioned files are kept, other versions are not', async () => {
+  const cache = async (p) => (await get(p)).headers.get('cache-control');
+  const t = await (await get('/')).text(), files = [...t.matchAll(/"(?:http:\/\/[^/"]+)?(\/static\/(?!fonts)[^"]+)"/g)].map((m) => m[1]).filter((f) => !f.endsWith('/share.png'));
+  assert.ok(files.length >= 4); for (const f of files) { assert.match(f, /\?v=\w{10}$/); assert.match(await cache(f), /max-age=31536000, immutable/, f); }
+  assert.match(await (await get('/sitemap.xml')).text(), /sitemap\.css\?v=\w{10}"/);
+  for (const p of ['/', '/news', '/static/style.css', '/static/style.css?v=old']) assert.equal(await cache(p), 'no-cache', p);
+  assert.equal(await cache('/admin/analytics'), 'no-cache'); assert.match(await cache('/static/fonts/barlow-latin-700-normal.woff2'), /31536000/);
 });

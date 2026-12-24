@@ -1,4 +1,9 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { JOB_CITIES } from './jobs.js';
+// Changes whenever a file in public/ does, so browsers never mix new pages with old styles or pictures.
+const PUBLIC = new URL('../public/', import.meta.url);
+export const V = readdirSync(PUBLIC, { withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name).sort().reduce((x, f) => x.update(readFileSync(new URL(f, PUBLIC))), createHash('sha256')).digest('hex').slice(0, 10);
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
 const show = (v) => v == null || v === false ? '' : Array.isArray(v) ? v.map(show).join('') : v instanceof Safe ? v.s : String(v).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -8,6 +13,9 @@ export const CATEGORIES = ['Fintech', 'Commerce', 'Business tools', 'Jobs', 'Hea
 const day = (iso) => new Date(iso).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
 const pesos = (n) => '₱' + Number(n).toLocaleString('en-PH');
 const host = (u) => new URL(u).hostname.replace(/^www\./, '');
+// In articles, a line like ![What it shows](/static/name.png) is a picture from public/.
+const PICTURE = /^!\[([^\]]+)\]\((\/static\/[a-z0-9-]+\.png)\)$/;
+const body = (t) => t.split(/\n+/).filter(Boolean).map((p) => { const m = p.match(PICTURE); return m ? h`<figure><img src="${m[2]}?v=${V}" alt="${m[1]}"><figcaption>${m[1]}</figcaption></figure>` : h`<p>${p}</p>`; });
 const paras = (t) => (t ?? '').split(/\n+/).filter(Boolean).map((p) => h`<p>${p}</p>`);
 const tone = (cat) => 't' + (Math.max(0, CATEGORIES.indexOf(cat)) % 5);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -23,11 +31,11 @@ export function page({ title, description, path, body, noindex, base, canonical 
 <title>${title}</title><meta name="description" content="${description}">
 ${noindex ? h`<meta name="robots" content="noindex">` : h`<link rel="canonical" href="${url}"><meta name="robots" content="max-image-preview:large">`}
 <meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:site_name" content="PinoyDev"><meta property="og:type" content="${type}"><meta property="og:url" content="${url}"><meta property="og:locale" content="en_PH">
-<meta property="og:image" content="${base}/static/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PinoyDev: startups built in the Philippines"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="${base}/static/share.png?v=${V}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="PinoyDev: startups built in the Philippines"><meta name="twitter:card" content="summary_large_image">
 ${published && h`<meta property="article:published_time" content="${published}">`}${ld && !noindex && new Safe(`<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': ld }).replace(/</g, '\\u003c')}</script>`)}
-<link rel="icon" href="/static/icon.svg"><link rel="alternate" type="application/rss+xml" title="PinoyDev news" href="/feed.xml">
+<link rel="icon" href="/static/icon.svg?v=${V}"><link rel="alternate" type="application/rss+xml" title="PinoyDev news" href="/feed.xml">
 <link rel="preload" href="/static/fonts/barlow-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<meta name="theme-color" content="#0b1826"><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head><body>
+<meta name="theme-color" content="#0b1826"><link rel="stylesheet" href="/static/style.css?v=${V}"><script src="/static/app.js?v=${V}" defer></script></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><div class="wrap"><a class="logo" href="/">Pinoy<span>Dev</span></a>
 <nav aria-label="Main">${nav.map(([u, t]) => h`<a href="${u}"${path.startsWith(u) ? h` aria-current="page"` : ''}>${t}</a>`)}</nav>
@@ -43,7 +51,8 @@ const row = (s, voted) => h`<li class="startup">
 <p class="meta"><a href="/startups?category=${encodeURIComponent(s.category)}">${s.category}</a>${s.city && h`<span>${s.city}</span>`}${s.revenue != null && h`<span class="money">${pesos(s.revenue)} a month</span>`}</p></div>
 ${vote(s, voted)}</li>`;
 const vote = (s, voted) => h`<form method="post" action="/startups/${s.slug}/vote"><button class="vote" aria-pressed="${voted.has(s.id) ? 'true' : 'false'}" aria-label="${voted.has(s.id) ? 'Remove your vote for' : 'Vote for'} ${s.name}, ${plural(s.votes, 'vote')}"><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0l6 8H0z"/></svg>${s.votes}</button></form>`;
-const story = (a) => h`<li><time datetime="${a.created}">${day(a.created)}</time><h3><a href="/news/${a.slug}">${a.title}</a></h3><p>${a.summary}</p></li>`;
+const featured = (a) => a.kind === 'feature' && h`<span class="tag">Featured</span>`;
+const story = (a) => h`<li><time datetime="${a.created}">${day(a.created)}${featured(a)}</time><h3><a href="/news/${a.slug}">${a.title}</a></h3><p>${a.summary}</p></li>`;
 const link = (i) => h`<li><a href="${i.url}" rel="noopener">${i.title}</a> <span>${i.source}, ${day(i.published)}</span></li>`;
 
 export const JOB_KINDS = ['Full-time', 'Part-time', 'Contract', 'Internship'];
@@ -54,10 +63,13 @@ const job = (j, own) => h`<li class="startup job"><div class="what"><h3><a href=
 
 const chips = (used, current) => h`<nav class="chips" aria-label="Categories"><a href="/startups"${current === '' ? h` aria-current="page"` : ''}>All</a>${used.map((c) => h`<a href="/startups?category=${encodeURIComponent(c)}"${c === current ? h` aria-current="page"` : ''}>${c}</a>`)}</nav>`;
 
-export const home = ({ top, news, links, jobs = [], count, used, voted }) => h`
+// The newest feature, above the lists. Its picture is the first one in the article.
+const spotlight = (a) => { const pic = a.body.split(/\n+/).map((p) => p.match(PICTURE)).find(Boolean); return h`<article class="spot card">${pic && h`<img src="${pic[2]}?v=${V}" alt="">`}<div><p class="meta">${featured(a)}<time datetime="${a.created}">${day(a.created)}</time></p><h2><a href="/news/${a.slug}">${a.title}</a></h2><p>${a.summary}</p></div></article>`; };
+export const home = ({ feature, top, news, links, jobs = [], count, used, voted }) => h`
 <section class="hero"><h1>Startups built in the Philippines</h1><p>See who is building what, and follow the news.</p>
 <form class="search" action="/startups" role="search"><input type="search" name="q" aria-label="Search startups" placeholder="Search ${count} startups" maxlength="60"><button class="btn">Search</button></form></section>
 ${chips(used)}
+${feature && spotlight(feature)}
 <div class="split"><section><div class="head"><h2>Startups</h2><a href="/startups">See all ${count}</a></div><ul class="list panel">${top.map((s) => row(s, voted))}</ul></section>
 <section>${jobs.length > 0 && h`<div class="head"><h2>New jobs</h2><a href="/jobs">See all</a></div><ul class="list panel">${jobs.map((j) => job(j))}</ul>`}<div class="head"><h2>News</h2><a href="/news">See all</a></div><ul class="stories panel">${news.map(story)}</ul>
 ${links.length > 0 && h`<div class="head"><h2>Headlines elsewhere</h2></div><ul class="links panel">${links.map(link)}</ul>`}</section></div>`;
@@ -94,10 +106,10 @@ export const news = ({ list, links, p, more }) => h`<div class="head big"><h1>Ne
 <div class="split"><ul class="stories panel wide">${list.map(story)}</ul><aside>${links.length > 0 && h`<div class="head"><h2>Headlines elsewhere</h2></div><ul class="links panel">${links.map(link)}</ul>`}</aside></div>
 <p class="pager">${p > 1 && h`<a href="/news?page=${p - 1}">Newer</a>`} ${more && h`<a href="/news?page=${p + 1}">Older</a>`}</p>`;
 
-export const article = ({ a, sources }) => h`<article class="prose read"><h1>${a.title}</h1><p class="meta"><time datetime="${a.created}">${day(a.created)}</time></p>
-${a.kind === 'summary' && h`<p class="lead">${a.summary}</p>`}${paras(a.body)}
-${sources.length > 0 && h`<section class="sources"><h2>Read the full ${sources.length > 1 ? 'reports' : 'report'}</h2><ul class="links">${sources.map(link)}</ul></section>`}
-${a.kind === 'summary' ? h`<p class="note">AI wrote this summary from the reporting above. <a href="/about">Tell us about a mistake</a>.</p>` : h`<p class="note">From the PinoyDev archive.</p>`}</article>`;
+export const article = ({ a, sources }) => h`<article class="prose read"><h1>${a.title}</h1><p class="meta"><time datetime="${a.created}">${day(a.created)}</time>${featured(a)}</p>
+${a.kind !== 'archive' && h`<p class="lead">${a.summary}</p>`}${body(a.body)}
+${sources.length > 0 && h`<section class="sources"><h2>${a.kind === 'feature' ? 'Sources' : sources.length > 1 ? 'Read the full reports' : 'Read the full report'}</h2><ul class="links">${sources.map(link)}</ul></section>`}
+${a.kind === 'summary' ? h`<p class="note">AI wrote this summary from the reporting above. <a href="/about">Tell us about a mistake</a>.</p>` : a.kind === 'archive' && h`<p class="note">From the PinoyDev archive.</p>`}</article>`;
 
 const field = (label, name, v, attrs = '', hint = '') => h`<label>${label}${hint && h`<small>${hint}</small>`}<input name="${name}" value="${v[name]}" ${new Safe(attrs)}></label>`;
 export const submit = ({ v = {}, errors = [] }) => h`<div class="narrow"><h1>Add your startup</h1><p class="lead">For startups based in the Philippines or started by Filipinos. We read each one before it goes live.</p>
@@ -134,7 +146,7 @@ export const message = (title, text) => h`<div class="narrow"><h1>${title}</h1><
 export const about = (email) => h`<div class="prose read"><h1>About PinoyDev</h1>
 <p>PinoyDev is a directory of startups built in the Philippines, with a daily summary of the news about them.</p>
 <h2>Listings</h2><p>Founders add their own startups, and we read each one before it appears. We started the list with companies we found ourselves; those pages say so. Revenue figures come from founders and we do not check them.</p>
-<h2>News</h2><p>Each day we look at public news feeds and AI writes short summaries of stories about Philippine startups. Every summary links to the original reporting, which has the full story. When a publisher asks AI crawlers to stay away, we show only its headline and a link.</p>
+<h2>News</h2><p>Each day we look at public news feeds and AI writes short summaries of stories about Philippine startups. Every summary links to the original reporting, which has the full story. When a publisher asks AI crawlers to stay away, we show only its headline and a link.</p><p>Articles marked Featured are longer profiles of one startup by PinoyDev, based mostly on what the startup publishes about itself.</p>
 <h2>Jobs</h2><p>We read open jobs from the careers pages of startups listed here, at least once a day, and show only those in the Philippines. Founders can also post jobs, which we check first. We are not a recruiter: you apply on the startup's own page. Never pay anyone to apply for a job.</p>
 <h2>Corrections and removals</h2><p>${email ? h`Email <a href="mailto:${email}">${email}</a> to correct a story, change a listing, or have one removed. Publishers can also ask us to stop using their feed.` : 'A contact address will be added here before launch.'}</p>
 <h2>Your data</h2><p>If you add a startup or post a job we keep your email to contact you about it, and never show it. Voting sets a cookie so you can change your vote.</p><p>We count visits ourselves with a second cookie holding a random number. We store the pages seen, the day and the country, not your internet address, and delete them after 400 days. Nothing is shared with other companies, and there are no ads.</p><p>Country data comes from <a href="https://www.nro.net/">the NRO</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), prepared by <a href="https://github.com/sapics/ip-location-db">ip-location-db</a>.</p></div>`;
@@ -146,7 +158,7 @@ export const admin = ({ pending, drafts, live, runs, jobs = [], sources = [] }) 
 <h2>Startups to review (${pending.length})</h2>${pending.map((s) => h`<div class="card"><h3>${s.name}</h3><p>${s.tagline}</p><p class="meta"><a href="${s.url}" rel="noopener noreferrer">${s.url}</a><span>${s.category}</span><span>${s.city}</span><span>${s.founders}</span><span>${s.founded}</span><span>${s.revenue != null && pesos(s.revenue)}</span><span>${s.email}</span></p>${paras(s.story)}<div class="acts">${act('startups', s.id, 'live', 'Approve', '')}${act('startups', s.id, 'delete', 'Delete')}</div></div>`)}
 <h2>Jobs sent by founders (${jobs.filter((j) => j.status === 'pending').length} to review)</h2>${jobs.map((j) => h`<div class="card"><h3>${j.title}</h3><p class="meta"><span>${j.name}</span><span>${j.place}</span><span>${j.remote ? 'Remote' : ''}</span><span>${j.kind}</span><a href="${j.url}" rel="noopener noreferrer">${j.url}</a><span>${j.email}</span>${j.expires && h`<span>Shown until ${day(j.expires)}</span>`}</p><div class="acts">${j.status === 'pending' && act('jobs', j.id, 'live', 'Approve for 30 days', '')}${act('jobs', j.id, 'delete', 'Delete')}</div></div>`)}
 <h2>Careers pages</h2><ul class="links">${sources.map((r) => h`<li><a href="/startups/${r.slug}">${r.slug}</a> <span>${r.result}. Last worked ${r.ok ? day(r.ok) : 'never'}.</span></li>`)}</ul>
-<h2>News drafts (${drafts.length})</h2>${drafts.map((a) => h`<div class="card"><h3>${a.title}</h3>${a.note && h`<p class="errors">Held back: ${a.note}</p>`}<p>${a.summary}</p>${paras(a.body)}<ul class="links">${a.sources.map(link)}</ul><div class="acts">${act('articles', a.id, 'live', 'Publish', '')}${act('articles', a.id, 'delete', 'Delete')}</div></div>`)}
+<h2>News drafts (${drafts.length})</h2>${drafts.map((a) => h`<div class="card"><h3>${a.title}</h3>${featured(a)}${a.note && h`<p class="errors">Held back: ${a.note}</p>`}<p>${a.summary}</p>${body(a.body)}<ul class="links">${a.sources.map(link)}</ul><div class="acts">${act('articles', a.id, 'live', 'Publish', '')}${act('articles', a.id, 'delete', 'Delete')}</div></div>`)}
 <h2>Latest news</h2><ul class="links">${live.map((a) => h`<li class="acts"><a href="/news/${a.slug}">${a.title}</a>${act('articles', a.id, 'draft', 'Take down')}</li>`)}</ul>
 <h2>Daily runs</h2><ul class="links">${runs.map((r) => h`<li>${r.day}: ${r.finished ? r.result : `failed, ${r.result}`}</li>`)}</ul>`;
 
@@ -170,7 +182,7 @@ export const analytics = (r) => {
 ${table('Countries', 'Country', ['Visitors', 'Share'], r.countries.map((c) => [place(c.country), c.visitors, share(c.visitors, r.now.visitors)]), 'No visitors in this period.')}${table('People or bots', 'Page loads', ['Loads', 'Share'], loads ? [['People', t.people, share(t.people, loads)], ['Not confirmed', t.unsure, share(t.unsure, loads)], ['Known bots', t.botTotal, share(t.botTotal, loads)]] : [], 'No traffic in this period.')}
 ${table('Bots by name', 'Bot', ['Loads'], t.bots.map((b) => [b.name, b.n]), 'No known bots in this period.')}${table('Other pages', 'Page', ['Visitors', 'Views'], pages(r.other), 'No other pages viewed in this period.')}</div>
 <div class="note"><p>A visitor is one browser, so the same person on a phone and a laptop counts as two. Visitors, page views, popular pages and countries leave out bots and your own visits while logged in here.</p><p>"Not confirmed" loads look like a browser but never ran the page's script. They are often bots in disguise, and sometimes people who block scripts or leave quickly. Days follow Manila time.${r.since && ` Counting began on ${line(r.since)}.`}</p></div>
-<script src="/static/analytics.js" defer></script></div>`;
+<script src="/static/analytics.js?v=${V}" defer></script></div>`;
 };
 
 export const imported = (r) => h`<div class="narrow"><h1>${r.error ? 'Nothing was uploaded' : `${plural(r.added.length, 'article')} added`}</h1>${r.error ? h`<p class="errors" role="alert">${r.error}</p>` : h`
@@ -179,7 +191,7 @@ ${r.skipped.length > 0 && h`<h2>Left out (${r.skipped.length})</h2><ul class="li
 
 export const rss = (base, list) => h`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>PinoyDev</title><link>${base}</link><description>News about startups in the Philippines</description>${list.map((a) => h`<item><title>${a.title}</title><link>${base}/news/${a.slug}</link><guid>${base}/news/${a.slug}</guid><pubDate>${new Date(a.created).toUTCString()}</pubDate><description>${a.summary}</description></item>`)}</channel></rss>`.toString();
 export const sitemap = (base, paths) => h`<?xml version="1.0" encoding="UTF-8"?>
-<?xml-stylesheet type="text/css" href="/static/sitemap.css"?>
+<?xml-stylesheet type="text/css" href="/static/sitemap.css?v=${V}"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${paths.map(([p, at]) => h`<url><loc>${base}${p}</loc>${at && h`<lastmod>${at}</lastmod>`}</url>
 `)}</urlset>

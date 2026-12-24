@@ -28,7 +28,7 @@ cat > /usr/local/sbin/pinoydev-backup <<'B'
 set -euo pipefail
 umask 077; F=/var/backups/pinoydev/$(date +%F).dump
 pinoydev-compose exec -T db pg_dump -U postgres -Fc pinoydev > "$F.tmp"
-pinoydev-compose exec -T db pg_restore --list < "$F.tmp" | grep -q 'TABLE DATA public startups'; mv "$F.tmp" "$F"
+pinoydev-compose exec -T db pg_restore --list < "$F.tmp" | grep 'TABLE DATA public startups' >/dev/null; mv "$F.tmp" "$F"
 find /var/backups/pinoydev -name '*.dump' -mtime +14 -delete
 B
 chmod 755 /usr/local/sbin/pinoydev-compose /usr/local/sbin/pinoydev-backup /usr/local/bin/pinoydev-admin

@@ -84,7 +84,7 @@ export function app(db, { base = 'http://localhost:3000', adminPassword = '', ad
     const url = new URL(req.url, 'http://x'), path = url.pathname.replace(/(.)\/+$/, '$1');
     const ip = (trustProxy && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress;
     const cookies = Object.fromEntries((req.headers.cookie ?? '').split(/;\s*/).map((c) => [c.slice(0, c.indexOf('=')), c.slice(c.indexOf('=') + 1)]));
-    const send = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', ...headers }); res.end(req.method === 'HEAD' ? undefined : body); };
+    const send = (status, body, headers = {}) => { res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...headers }); res.end(req.method === 'HEAD' ? undefined : body); };
     const go = (to, status = 303, headers = {}) => send(status, '', { location: to, ...headers });
     const html = async (title, body, o = {}) => {
       // Page loads by people's browsers and by bots. Leaves out admins, errors, and pages our own script fetches.
@@ -191,17 +191,21 @@ export function app(db, { base = 'http://localhost:3000', adminPassword = '', ad
 
     if (m = path.match(/^\/static\/((?:fonts\/)?[a-z0-9-]+(\.[a-z0-9]+))$/)) {
       const file = TYPES[extname(m[1])] && await readFile(new URL(`../public/${m[1]}`, import.meta.url)).catch(() => null);
-      return file ? send(200, file, { 'content-type': TYPES[extname(m[1])], 'cache-control': m[1].startsWith('fonts/') ? 'public, max-age=31536000' : 'public, max-age=3600' }) : missing();
+      return file ? send(200, file, { 'content-type': TYPES[extname(m[1])], // Our pages ask for files with the current version, so those can be kept for a year. Any other version is checked each time.
+        'cache-control': m[1].startsWith('fonts/') || url.searchParams.get('v') === V.V ? 'public, max-age=31536000, immutable' : 'no-cache' }) : missing();
     }
     const voted = new Set(voter ? (await all('SELECT startup_id FROM votes WHERE voter = ?', voter)).map((r) => r.startup_id) : []);
 
-    if (path === '/') return html('', V.home({
+    if (path === '/') {
+      const feature = await one("SELECT * FROM articles WHERE status = 'live' AND kind = 'feature' ORDER BY created DESC, id DESC LIMIT 1");
+      return html('', V.home({ feature,
       // Ties are reshuffled each day (Manila time) so every startup gets a turn on the front page.
       top: await all("SELECT * FROM startups WHERE status = 'live' ORDER BY votes DESC, (id * ?) % 9973, id LIMIT 10", 1009 + 7 * (Math.floor((Date.now() + 288e5) / 864e5) % 1000)),
-      news: await all("SELECT * FROM articles WHERE status = 'live' ORDER BY created DESC LIMIT 6"), links: await all(LINKS), jobs: V.mixed(await openJobs('ORDER BY j.rank DESC, j.id LIMIT 200')).slice(0, 5),
+      news: await all("SELECT * FROM articles WHERE status = 'live' AND id != ? ORDER BY created DESC LIMIT 6", feature?.id ?? 0), links: await all(LINKS), jobs: V.mixed(await openJobs('ORDER BY j.rank DESC, j.id LIMIT 200')).slice(0, 5),
       count: (await one("SELECT count(*) n FROM startups WHERE status = 'live'")).n, used: (await all("SELECT category c FROM startups WHERE status = 'live' GROUP BY c ORDER BY count(*) DESC, c")).map((r) => r.c), voted }), {
       description: `Find ${(await one("SELECT count(*) n FROM startups WHERE status = 'live'")).n} startups built in the Philippines, from fintech to farming, and read short daily news about Filipino founders.`,
       ld: [org, { '@type': 'WebSite', name: 'PinoyDev', url: `${base}/`, publisher: { '@id': org['@id'] } }] });
+    }
     if (path === '/startups') {
       const q = (url.searchParams.get('q') ?? '').trim().slice(0, 60), used = (await all("SELECT DISTINCT category c FROM startups WHERE status = 'live' ORDER BY c")).map((r) => r.c);
       const category = used.find((c) => c === url.searchParams.get('category')) ?? '', sort = ['new', 'revenue'].find((s) => s === url.searchParams.get('sort')) ?? 'votes';
