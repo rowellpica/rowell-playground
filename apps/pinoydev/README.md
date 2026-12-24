@@ -1,6 +1,6 @@
 # PinoyDev
 
-The new www.pinoydev.net: a directory of Philippine startups and a daily news summary. It replaces the WordPress site. One Node process, one SQLite file.
+The new www.pinoydev.net: a directory of Philippine startups and a daily news summary. It replaces the WordPress site. Live since 2026-12-24; see Server below.
 
     npm install
     npm run setup                       # starter listings and the old posts
@@ -14,8 +14,10 @@ The new www.pinoydev.net: a directory of Philippine startups and a daily news su
 | `src/views.js`, `public/style.css` | What the pages look like |
 | `src/news.js` | The daily news job and its checks |
 | `src/sources.js` | News feeds and topic words |
+| `src/jobs.js` | Open jobs from startups' careers pages, Philippines only. Add a startup to `SOURCES` after checking the page is really theirs |
 | `src/import.js` | Upload of the news JSON, with duplicate checks |
 | `scripts/news-*.js` | Used by the `pinoydev-news` skill in `playground/.claude/skills` |
+| `scripts/live.js` | Updates jobs and news on the live site, for the `pinoydev-refresh` skill |
 | `src/starters.js` | Starter listings |
 | `src/setup.js` | Loads starter listings, old posts and their redirects |
 | `old-site/` | Text of the old posts, saved 2026-12-24 |
@@ -24,17 +26,23 @@ The new www.pinoydev.net: a directory of Philippine startups and a daily news su
 
 | Variable | Meaning |
 | --- | --- |
-| `ADMIN_PASSWORD` | Opens `/admin`. Closed if unset |
+| `ADMIN_PASSWORD` or `ADMIN_HASH` | Opens `/admin`. Closed if both are unset |
 | `ANTHROPIC_API_KEY` | Optional. Set it and the server writes summaries daily by itself; without it, use the skill |
 | `BASE_URL`, `PORT` | Public address (`https://www.pinoydev.net`) and port |
 | `SECRET` | Long random text that signs cookies. Unset, logins and votes reset on restart |
 | `CONTACT_EMAIL` | Shown on the About page for corrections |
 | `NEWS_HOUR` | Hour in Manila after which the daily run starts (6). `NEWS=0` turns it off |
+| `JOBS` | `0` turns off the jobs check (every 12 hours). `npm run jobs` checks now |
 | `REVIEW` | `1` holds every summary for approval |
 | `MODEL`, `MAX_ARTICLES` | Claude model and most articles a day (5) |
-| `TRUST_PROXY`, `DB` | `1` behind nginx; database path (`data/pinoydev.db`) |
+| `TRUST_PROXY` | `1` behind nginx |
+| `DATABASE_URL`, `DB` | Postgres address, or the SQLite file used without one (`data/pinoydev.db`) |
 
-## Adding news with the skill
+## Refreshing the live site
+
+In Claude Code, run `/pinoydev-refresh`. It checks all careers pages, writes up new startup news and publishes both. `/pinoydev-refresh draft` holds the news in `/admin` for approval; `jobs` or `news` does only that half. It uses `scripts/live.js`, which runs the site's own code on the server over SSH, so it only works from the home address.
+
+## Making only a news file
 
 In Claude Code, run `/pinoydev-news`. It finds stories not handled before, writes them and saves `news/pinoydev-news-<date>.json`. Upload that at `/admin`. After launch, save `{"site": "https://www.pinoydev.net"}` as `news/config.json` so it checks the live site for duplicates.
 
@@ -56,11 +64,25 @@ To search further back for news, run `DAYS=720 node scripts/news-find.js` (norma
 - Publishers that refuse AI crawlers in robots.txt (Rappler and YugaTech on 2026-12-24) are shown as headline and link only.
 - A summary waits in `/admin` if it has a number that is not in the reports, or copies more than 14 words in a row. These checks do not catch every mistake.
 
-## Before launch
+## Server
 
-1. The old WordPress is compromised: it serves sitemaps for thousands of fake `/goods/` pages. Do not copy its files or database. Change the WordPress, hosting and domain passwords, and check Google Search Console for unknown owners.
-2. Make a news file with the skill, upload it and read the results.
-3. Set `CONTACT_EMAIL`, `SECRET`, `ADMIN_PASSWORD` and `BASE_URL`.
-4. Host it, then change only the `A` records for `pinoydev.net` and `www`. Leave the MX and TXT records (email) and `hunt.pinoydev.net` alone.
-5. Submit the new `/sitemap.xml` in Search Console. Spam addresses answer 410 so they drop out.
-6. Back up `data/`.
+One 1 GB Linode in Singapore, `pinoydev1` (192.53.116.103), wiped and rebuilt on 2026-12-24. nginx and certbot run on the server and pass visitors to two Docker containers, `app` and `db` (Postgres 17). The database can only be reached by the app.
+
+| To do this | Run |
+|---|---|
+| Update the site | `./deploy/update.sh` |
+| Set the admin password | `ssh -t admin@pinoydev.net pinoydev-admin` |
+| Log in | `ssh admin@pinoydev.net` |
+| See the logs | `sudo pinoydev-compose logs app` |
+| Look in the database | `sudo pinoydev-compose exec db psql -U postgres pinoydev` |
+
+- The live database is the real one from now on. Changes made to the local copy do not reach it: upload news at `/admin` on the live site. Edits to `src/starters.js` and `src/profiles.js` are applied by `update.sh`.
+- SSH takes keys only, and the Linode firewall `pinoydev` admits one home address. If that address changes, edit its `ssh-admin` rule in Cloud Manager.
+- Secrets are in `/etc/pinoydev.env`, made on the server and readable only by root.
+- Backups run nightly to `/var/backups/pinoydev` and are kept for two weeks, on the same server. How to restore one is written in `/usr/local/sbin/pinoydev-backup`.
+- Certificates renew by themselves.
+- A new server: create it with `deploy/cloud-init.yml`, copy this folder to `/opt/pinoydev`, run `deploy/setup-host.sh`, build the image, restore a backup, then run certbot (`certbot --nginx -d pinoydev.net -d www.pinoydev.net --redirect`).
+- The old WordPress was compromised, so nothing from it was kept except the text of its posts. Spam addresses answer 410 so search engines drop them.
+- Email (MX and TXT records) and `hunt.pinoydev.net` do not depend on this server.
+
+The app uses SQLite when run locally and Postgres when `DATABASE_URL` is set. `npm test` covers SQLite; `TEST_DATABASE_URL=postgres://... npm test` runs the same tests on Postgres.

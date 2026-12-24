@@ -1,42 +1,84 @@
-import { DatabaseSync } from 'node:sqlite';
+// One small database layer: Postgres when DATABASE_URL is set (the server), a SQLite file otherwise (local work).
+// The SQL in this app sticks to what both understand. Use ? for values.
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-export function open(path = process.env.DB || 'data/pinoydev.db') {
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec(`
-    PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;
-    CREATE TABLE IF NOT EXISTS startups (
-      id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, tagline TEXT NOT NULL,
-      url TEXT NOT NULL, category TEXT NOT NULL, city TEXT, founders TEXT, founded INTEGER,
-      revenue INTEGER,              -- pesos a month, reported by the founder; NULL = not shared
-      story TEXT, email TEXT,       -- email is private and never shown
-      source TEXT NOT NULL,         -- 'founder' or 'pinoydev'
-      status TEXT NOT NULL DEFAULT 'pending', votes INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS votes (
-      startup_id INTEGER NOT NULL REFERENCES startups ON DELETE CASCADE, voter TEXT NOT NULL,
-      PRIMARY KEY (startup_id, voter));
-    CREATE TABLE IF NOT EXISTS articles (
-      id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL,
-      body TEXT NOT NULL, kind TEXT NOT NULL,  -- 'summary' (written by AI) or 'archive' (old site)
-      status TEXT NOT NULL, note TEXT, created TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS items (          -- stories seen in the feeds
-      id INTEGER PRIMARY KEY, url TEXT UNIQUE NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL,
-      text TEXT NOT NULL, published TEXT NOT NULL, state TEXT NOT NULL, -- new, used, skipped, link
-      article_id INTEGER REFERENCES articles ON DELETE SET NULL);
-    CREATE TABLE IF NOT EXISTS redirects (path TEXT PRIMARY KEY, target TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS runs (day TEXT PRIMARY KEY, finished TEXT, result TEXT);
-  `);
+const schema = (id) => `
+  CREATE TABLE IF NOT EXISTS startups (
+    id ${id}, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, tagline TEXT NOT NULL,
+    url TEXT NOT NULL, category TEXT NOT NULL, city TEXT, founders TEXT, founded INTEGER,
+    revenue BIGINT,               -- pesos a month, reported by the founder; NULL = not shared
+    story TEXT, email TEXT,       -- email is private and never shown
+    source TEXT NOT NULL,         -- 'founder' or 'pinoydev'
+    status TEXT NOT NULL DEFAULT 'pending', votes INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS votes (
+    startup_id INTEGER NOT NULL REFERENCES startups ON DELETE CASCADE, voter TEXT NOT NULL,
+    PRIMARY KEY (startup_id, voter));
+  CREATE TABLE IF NOT EXISTS articles (
+    id ${id}, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL,
+    body TEXT NOT NULL, kind TEXT NOT NULL,  -- 'summary' (written by AI) or 'archive' (old site)
+    status TEXT NOT NULL, note TEXT, created TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS items (          -- stories seen in the feeds
+    id ${id}, url TEXT UNIQUE NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL,
+    text TEXT NOT NULL, published TEXT NOT NULL, state TEXT NOT NULL, -- new, used, skipped, link
+    article_id INTEGER REFERENCES articles ON DELETE SET NULL);
+  CREATE INDEX IF NOT EXISTS items_article ON items (article_id);
+  CREATE TABLE IF NOT EXISTS redirects (path TEXT PRIMARY KEY, target TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS runs (day TEXT PRIMARY KEY, finished TEXT, result TEXT);
+  CREATE TABLE IF NOT EXISTS seeded (key TEXT PRIMARY KEY); -- starters already added once
+  CREATE TABLE IF NOT EXISTS jobs (
+    id ${id}, startup_id INTEGER NOT NULL REFERENCES startups ON DELETE CASCADE,
+    source TEXT NOT NULL,         -- 'feed' (the startup's careers page) or 'founder' (sent to us)
+    url TEXT UNIQUE NOT NULL, title TEXT NOT NULL, place TEXT NOT NULL, city TEXT, remote INTEGER NOT NULL DEFAULT 0,
+    kind TEXT, field TEXT NOT NULL, posted TEXT, rank TEXT NOT NULL, seen TEXT, status TEXT NOT NULL,
+    expires TEXT, email TEXT);    -- founder posts only; email is private and never shown
+  CREATE INDEX IF NOT EXISTS jobs_startup ON jobs (startup_id);
+  CREATE TABLE IF NOT EXISTS job_sources (slug TEXT PRIMARY KEY, checked TEXT, ok TEXT, result TEXT);
+  CREATE TABLE IF NOT EXISTS views (day TEXT, visitor TEXT, path TEXT, country TEXT, n INTEGER, PRIMARY KEY (day, visitor, path));
+  CREATE TABLE IF NOT EXISTS loads (day TEXT, bot TEXT, n INTEGER, PRIMARY KEY (day, bot)); -- bot '' = looks like a normal browser
+`;
+
+export async function open(where = process.env.DATABASE_URL || process.env.DB || 'data/pinoydev.db') {
+  const db = await (/^postgres(ql)?:/.test(where) ? postgres(where) : sqlite(where));
+  await db.exec(schema(db.kind === 'postgres' ? 'INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY' : 'INTEGER PRIMARY KEY'));
   return db;
+}
+
+async function sqlite(path) {
+  const { DatabaseSync } = await import('node:sqlite');
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const c = new DatabaseSync(path), ready = new Map();
+  c.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  const st = (sql) => { let s = ready.get(sql); if (!s) ready.set(sql, s = c.prepare(sql)); return s; };
+  const now = { all: async (sql, ...p) => st(sql).all(...p), one: async (sql, ...p) => st(sql).get(...p), run: async (sql, ...p) => Number(st(sql).run(...p).changes) };
+  // There is one connection, so everything else waits while a transaction is open.
+  let gate = Promise.resolve();
+  const wait = (f) => async (...a) => { let g; do { g = gate; await g; } while (g !== gate); return f(...a); };
+  return { kind: 'sqlite', all: wait(now.all), one: wait(now.one), run: wait(now.run), exec: wait(async (sql) => c.exec(sql)), close: async () => c.close(),
+    tx: (f) => {
+      const work = gate.then(async () => { c.exec('BEGIN IMMEDIATE'); try { const r = await f(now); c.exec('COMMIT'); return r; } catch (e) { c.exec('ROLLBACK'); throw e; } });
+      gate = work.catch(() => {}); return work;
+    } };
+}
+
+async function postgres(url) {
+  const { default: pg } = await import('pg');
+  pg.types.setTypeParser(20, Number); // counts and sums arrive as numbers, as in SQLite
+  const pool = new pg.Pool({ connectionString: url, max: 8, statement_timeout: 15_000, connectionTimeoutMillis: 8000 });
+  pool.on('error', (e) => console.error('Database connection lost:', e.message));
+  const numbered = (sql) => { let n = 0; return sql.replace(/\?/g, () => `$${++n}`); };
+  const on = (c) => ({ all: async (sql, ...p) => (await c.query(numbered(sql), p)).rows, one: async (sql, ...p) => (await c.query(numbered(sql), p)).rows[0], run: async (sql, ...p) => (await c.query(numbered(sql), p)).rowCount });
+  // The database may still be starting.
+  for (let i = 1; ; i++) try { await pool.query('SELECT 1'); break; } catch (e) { if (i === 30) throw e; await new Promise((r) => setTimeout(r, 1000)); }
+  return { kind: 'postgres', ...on(pool), exec: (sql) => pool.query(sql), close: () => pool.end(),
+    tx: async (f) => { const c = await pool.connect(); try { await c.query('BEGIN'); const r = await f(on(c)); await c.query('COMMIT'); return r; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); } } };
 }
 
 export const slugify = (s) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'x';
 
-export function freeSlug(db, table, text) {
+export async function freeSlug(db, table, text) {
   const base = slugify(text);
-  const taken = db.prepare(`SELECT 1 FROM ${table} WHERE slug = ?`);
   let slug = base;
-  for (let n = 2; taken.get(slug); n++) slug = `${base}-${n}`;
+  for (let n = 2; await db.one(`SELECT 1 FROM ${table} WHERE slug = ?`, slug); n++) slug = `${base}-${n}`;
   return slug;
 }

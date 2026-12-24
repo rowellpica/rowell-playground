@@ -8,6 +8,5 @@ COPY old-site old-site
 RUN mkdir data && chown node data
 USER node
 ENV NODE_ENV=production
-VOLUME /app/data
 EXPOSE 3000
 CMD ["sh", "-c", "node src/setup.js && exec node src/server.js"]

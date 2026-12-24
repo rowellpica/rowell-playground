@@ -1,0 +1,71 @@
+#cloud-config
+# First boot of the server. @KEY@ is the public half of the deploy key, @ADMIN@ your own.
+hostname: pinoydev
+package_update: true
+package_upgrade: true
+packages: [docker.io, docker-buildx, docker-compose-v2, nginx, certbot, python3-certbot-nginx, ufw, unattended-upgrades, rsync]
+disable_root: true
+ssh_pwauth: false
+groups: [admin]
+users:
+  - name: deploy
+    uid: 1500
+    shell: /bin/bash
+    sudo: 'ALL=(ALL) NOPASSWD:ALL'
+    lock_passwd: true
+    ssh_authorized_keys: ['@KEY@']
+  - name: admin
+    uid: 1501
+    primary_group: admin
+    shell: /bin/bash
+    sudo: 'ALL=(ALL) NOPASSWD:ALL'
+    lock_passwd: true
+    ssh_authorized_keys: ['@ADMIN@']
+swap: { filename: /swapfile, size: 1073741824, maxsize: 1073741824 }
+write_files:
+  - path: /etc/ssh/sshd_config.d/00-pinoydev.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      AuthenticationMethods publickey
+      AllowUsers deploy admin
+      X11Forwarding no
+      AllowAgentForwarding no
+      AllowTcpForwarding no
+      MaxAuthTries 3
+      LoginGraceTime 20
+  - path: /etc/docker/daemon.json
+    content: |
+      { "userland-proxy": false, "no-new-privileges": true, "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" } }
+  - path: /etc/apt/apt.conf.d/52pinoydev
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "20:00";
+      Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+  - path: /etc/sysctl.d/60-pinoydev.conf
+    content: |
+      net.ipv4.tcp_syncookies = 1
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv4.conf.all.send_redirects = 0
+      net.ipv6.conf.all.accept_redirects = 0
+      kernel.kptr_restrict = 2
+      kernel.dmesg_restrict = 1
+      vm.swappiness = 10
+runcmd:
+  - passwd -l root
+  - rm -f /root/.ssh/authorized_keys
+  - sysctl --system
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 22/tcp
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw --force enable
+  - systemctl restart ssh
+  - systemctl enable --now docker
+  - systemctl restart docker
+  - install -d -o deploy -g deploy -m 750 /opt/pinoydev
+power_state: { mode: reboot, condition: '[ -f /var/run/reboot-required ]' }

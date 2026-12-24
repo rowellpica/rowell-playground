@@ -3,3 +3,6 @@ data
 .env
 .DS_Store
 news
+deploy
+test
+scripts

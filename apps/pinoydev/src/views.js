@@ -1,3 +1,4 @@
+import { JOB_CITIES } from './jobs.js';
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
 const show = (v) => v == null || v === false ? '' : Array.isArray(v) ? v.map(show).join('') : v instanceof Safe ? v.s : String(v).replace(/[&<>"']/g, (c) => ESC[c]);
@@ -16,7 +17,7 @@ export const clip = (t, max = 158) => { t = t.replace(/\s+/g, ' ').trim(); retur
 
 export function page({ title, description, path, body, noindex, base, canonical = path, type = 'website', published, ld }) {
   const url = base + canonical;
-  const nav = [['/startups', 'Startups'], ['/news', 'News'], ['/about', 'About']];
+  const nav = [['/startups', 'Startups'], ['/jobs', 'Jobs'], ['/news', 'News'], ['/about', 'About']];
   return h`<!DOCTYPE html>
 <html lang="en-PH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${description}">
@@ -32,7 +33,7 @@ ${published && h`<meta property="article:published_time" content="${published}">
 <nav aria-label="Main">${nav.map(([u, t]) => h`<a href="${u}"${path.startsWith(u) ? h` aria-current="page"` : ''}>${t}</a>`)}</nav>
 <a class="btn" href="/submit">Add your startup</a></div></header>
 <main id="main" class="wrap">${body}</main>
-<footer class="wrap foot"><p>PinoyDev lists startups built in the Philippines and the news about them.</p><p><a href="/submit">Add your startup</a> <a href="/feed.xml">RSS</a> <a href="/about">About and corrections</a></p></footer>
+<footer class="wrap foot"><p>PinoyDev lists startups built in the Philippines and the news about them.</p><p><a href="/submit">Add your startup</a> <a href="/jobs/post">Post a job</a> <a href="/feed.xml">RSS</a> <a href="/about">About and corrections</a></p></footer>
 </body></html>`.toString();
 }
 
@@ -45,14 +46,20 @@ const vote = (s, voted) => h`<form method="post" action="/startups/${s.slug}/vot
 const story = (a) => h`<li><time datetime="${a.created}">${day(a.created)}</time><h3><a href="/news/${a.slug}">${a.title}</a></h3><p>${a.summary}</p></li>`;
 const link = (i) => h`<li><a href="${i.url}" rel="noopener">${i.title}</a> <span>${i.source}, ${day(i.published)}</span></li>`;
 
+export const JOB_KINDS = ['Full-time', 'Part-time', 'Contract', 'Internship'];
+// Newest first, but no startup takes more than two places in a row of ten while others are waiting.
+export const mixed = (list) => { const out = [], wait = [...list]; while (wait.length) { const recent = out.slice(-9), i = wait.findIndex((j) => recent.filter((r) => r.slug === j.slug).length < 2); out.push(...wait.splice(Math.max(0, i), 1)); } return out; };
+const job = (j, own) => h`<li class="startup job"><div class="what"><h3><a href="${j.url}" rel="noopener ugc">${j.title}</a></h3>
+<p class="meta">${!own && h`<a href="/startups/${j.slug}">${j.name}</a>`}<span>${j.place}</span>${j.remote ? h`<span class="money">Remote</span>` : ''}${j.kind && h`<span>${j.kind}</span>`}${j.posted && h`<time datetime="${j.posted}">${day(j.posted)}</time>`}</p></div></li>`;
+
 const chips = (used, current) => h`<nav class="chips" aria-label="Categories"><a href="/startups"${current === '' ? h` aria-current="page"` : ''}>All</a>${used.map((c) => h`<a href="/startups?category=${encodeURIComponent(c)}"${c === current ? h` aria-current="page"` : ''}>${c}</a>`)}</nav>`;
 
-export const home = ({ top, news, links, count, used, voted }) => h`
+export const home = ({ top, news, links, jobs = [], count, used, voted }) => h`
 <section class="hero"><h1>Startups built in the Philippines</h1><p>See who is building what, and follow the news.</p>
 <form class="search" action="/startups" role="search"><input type="search" name="q" aria-label="Search startups" placeholder="Search ${count} startups" maxlength="60"><button class="btn">Search</button></form></section>
 ${chips(used)}
 <div class="split"><section><div class="head"><h2>Startups</h2><a href="/startups">See all ${count}</a></div><ul class="list panel">${top.map((s) => row(s, voted))}</ul></section>
-<section><div class="head"><h2>News</h2><a href="/news">See all</a></div><ul class="stories panel">${news.map(story)}</ul>
+<section>${jobs.length > 0 && h`<div class="head"><h2>New jobs</h2><a href="/jobs">See all</a></div><ul class="list panel">${jobs.map((j) => job(j))}</ul>`}<div class="head"><h2>News</h2><a href="/news">See all</a></div><ul class="stories panel">${news.map(story)}</ul>
 ${links.length > 0 && h`<div class="head"><h2>Headlines elsewhere</h2></div><ul class="links panel">${links.map(link)}</ul>`}</section></div>`;
 
 export const startups = ({ list, q, category, sort, used, voted }) => h`
@@ -63,13 +70,23 @@ ${chips(used, category)}
 <button class="btn">Show</button></form>
 <div id="results">${list.length ? h`<ul class="list grid">${list.map((s) => row(s, voted))}</ul>` : h`<p class="empty">No startups match. <a href="/startups">Show all startups</a> or <a href="/submit">add one</a>.</p>`}</div>`;
 
-export const startup = ({ s, voted, related, similar = [] }) => h`<article class="detail">
+const options = (label, name, all, list, now) => h`<label>${label}<select name="${name}"><option value="">${all}</option>${list.map((x) => h`<option${x === now ? h` selected` : ''}>${x}</option>`)}</select></label>`;
+export const jobs = ({ list, q, city, field, cities, fields, checked }) => h`
+<div class="head big"><h1>Jobs</h1><p id="count" role="status">${plural(list.length, 'open job')}</p></div>
+<p class="lead intro">Work at a Philippine startup. Every job here is based in the country or remote for people living in it. <a href="/jobs/post">Post a job for free</a>.</p>
+<form class="filters" action="/jobs" data-live><label>Search<input type="search" name="q" value="${q}" maxlength="60" placeholder="Job title or startup"></label>
+${options('Place', 'city', 'Anywhere in the Philippines', cities, city)}${options('Type of work', 'field', 'All types', fields, field)}<button class="btn">Show</button></form>
+<div id="results">${list.length ? h`<ul class="list grid">${list.map((j) => job(j))}</ul>` : h`<p class="empty">No jobs match. <a href="/jobs">Show all jobs</a>.</p>`}</div>
+<p class="note">Jobs come from the startups' own careers pages${checked && `, last checked ${day(checked)}`}. You apply on their page, and closed jobs are removed at the next check.</p>`;
+
+export const startup = ({ s, voted, related, jobs = [], similar = [] }) => h`<article class="detail">
 <div class="title"><div class="plate ${tone(s.category)}" aria-hidden="true">${s.name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}</div><div><h1>${s.name}</h1><p class="lead">${s.tagline}</p></div>${vote(s, voted)}</div>
 <dl><div><dt>Website</dt><dd><a href="${s.url}" rel="noopener ugc">${host(s.url)}</a></dd></div><div><dt>Category</dt><dd><a href="/startups?category=${encodeURIComponent(s.category)}">${s.category}</a></dd></div>
 ${s.city && h`<div><dt>Based in</dt><dd>${s.city}</dd></div>`}${s.founders && h`<div><dt>Founders</dt><dd>${s.founders}</dd></div>`}${s.founded && h`<div><dt>Started</dt><dd>${s.founded}</dd></div>`}
 ${s.revenue != null && h`<div><dt>Revenue, reported by founder</dt><dd class="money">${pesos(s.revenue)} a month</dd></div>`}</dl>
 ${s.story ? h`<h2>${s.source === 'pinoydev' ? `About ${s.name}` : 'The story'}</h2><div class="prose">${paras(s.story)}</div>` : ''}
 ${s.source === 'pinoydev' && h`<p class="note">PinoyDev wrote this listing from public information. If this is your startup, <a href="/submit?update=${s.slug}">send the full story</a>.</p>`}
+${jobs.length > 0 && h`<h2>Open jobs</h2><ul class="list panel">${jobs.slice(0, 8).map((j) => job(j, true))}</ul>${jobs.length > 8 && h`<p class="pager"><a href="/jobs?q=${encodeURIComponent(s.name)}">See all ${jobs.length} jobs</a></p>`}`}
 ${related.length > 0 && h`<h2>In the news</h2><ul class="stories panel">${related.map(story)}</ul>`}
 ${similar.length > 0 && h`<h2>${s.category === 'Other' ? 'More startups' : `More in ${s.category}`}</h2><ul class="links panel">${similar.map((o) => h`<li><a href="/startups/${o.slug}">${o.name}</a><p>${o.tagline}</p></li>`)}</ul>`}</article>`;
 
@@ -99,20 +116,36 @@ ${field('Your email', 'email', v, 'required type="email" maxlength="160"', 'Neve
 <label class="trap" aria-hidden="true">Leave this empty<input name="company_fax" tabindex="-1" autocomplete="off"></label>
 <button class="btn">Send for review</button></form></div>`;
 
+export const postJob = ({ v = {}, errors = [], startups }) => h`<div class="narrow"><h1>Post a job</h1><p class="lead">Free, for startups listed on PinoyDev. The job must be in the Philippines, or remote for people living here. We check each post, and it stays up for 30 days.</p>
+${errors.length > 0 && h`<div class="errors" role="alert"><p>Please fix:</p><ul>${errors.map((e) => h`<li>${e}</li>`)}</ul></div>`}
+<form class="form" method="post" action="/jobs/post">
+<label><span>Startup <small>Not listed yet? <a href="/submit">Add it first</a>.</small></span><select name="startup" required><option value="">Choose one</option>${startups.map((s) => h`<option value="${s.slug}"${s.slug === v.startup ? h` selected` : ''}>${s.name}</option>`)}</select></label>
+${field('Job title', 'title', v, 'required maxlength="100"')}
+${options('City or province', 'city', 'Choose one', JOB_CITIES, v.city)}
+<label class="check"><input type="checkbox" name="remote" value="1"${v.remote ? h` checked` : ''}> Can be done remotely from anywhere in the Philippines</label>
+<label>Type of job<select name="kind" required><option value="">Choose one</option>${JOB_KINDS.map((k) => h`<option${k === v.kind ? h` selected` : ''}>${k}</option>`)}</select></label>
+${field('Link to the job post', 'url', v, 'required type="url" maxlength="400" placeholder="https://"', 'Where people read more and apply')}
+${field('Your work email', 'email', v, 'required type="email" maxlength="160"', 'Never shown. We only use it about this job.')}
+<label class="trap" aria-hidden="true">Leave this empty<input name="company_fax" tabindex="-1" autocomplete="off"></label>
+<button class="btn">Send for review</button></form></div>`;
+
 export const message = (title, text) => h`<div class="narrow"><h1>${title}</h1><p class="lead">${text}</p><p><a href="/">Go to the home page</a></p></div>`;
 
 export const about = (email) => h`<div class="prose read"><h1>About PinoyDev</h1>
 <p>PinoyDev is a directory of startups built in the Philippines, with a daily summary of the news about them.</p>
 <h2>Listings</h2><p>Founders add their own startups, and we read each one before it appears. We started the list with companies we found ourselves; those pages say so. Revenue figures come from founders and we do not check them.</p>
 <h2>News</h2><p>Each day we look at public news feeds and AI writes short summaries of stories about Philippine startups. Every summary links to the original reporting, which has the full story. When a publisher asks AI crawlers to stay away, we show only its headline and a link.</p>
+<h2>Jobs</h2><p>We read open jobs from the careers pages of startups listed here, at least once a day, and show only those in the Philippines. Founders can also post jobs, which we check first. We are not a recruiter: you apply on the startup's own page. Never pay anyone to apply for a job.</p>
 <h2>Corrections and removals</h2><p>${email ? h`Email <a href="mailto:${email}">${email}</a> to correct a story, change a listing, or have one removed. Publishers can also ask us to stop using their feed.` : 'A contact address will be added here before launch.'}</p>
-<h2>Your data</h2><p>If you add a startup we keep your email to contact you about it, and never show it. Voting sets a cookie so you can change your vote.</p><p>We count visits ourselves with a second cookie holding a random number. We store the pages seen, the day and the country, not your internet address, and delete them after 400 days. Nothing is shared with other companies, and there are no ads.</p><p>Country data comes from <a href="https://www.nro.net/">the NRO</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), prepared by <a href="https://github.com/sapics/ip-location-db">ip-location-db</a>.</p></div>`;
+<h2>Your data</h2><p>If you add a startup or post a job we keep your email to contact you about it, and never show it. Voting sets a cookie so you can change your vote.</p><p>We count visits ourselves with a second cookie holding a random number. We store the pages seen, the day and the country, not your internet address, and delete them after 400 days. Nothing is shared with other companies, and there are no ads.</p><p>Country data comes from <a href="https://www.nro.net/">the NRO</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), prepared by <a href="https://github.com/sapics/ip-location-db">ip-location-db</a>.</p></div>`;
 
 export const login = (bad) => h`<div class="narrow"><h1>Admin</h1>${bad && h`<div class="errors" role="alert"><p>That password is not right.</p></div>`}<form class="form" method="post" action="/admin/login"><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form></div>`;
 const act = (kind, id, does, text, cls = 'plain') => h`<form method="post" action="/admin/${kind}/${id}/${does}"><button class="btn ${cls}">${text}</button></form>`;
-export const admin = ({ pending, drafts, live, runs }) => h`<div class="head big"><h1>Admin</h1><a href="/admin/analytics">Analytics</a></div>
+export const admin = ({ pending, drafts, live, runs, jobs = [], sources = [] }) => h`<div class="head big"><h1>Admin</h1><a href="/admin/analytics">Analytics</a></div>
 <h2>Upload news</h2><form class="form card" method="post" action="/admin/import" enctype="multipart/form-data"><label>News file<small>The JSON made by the pinoydev-news skill. Stories already on the site are left out.</small><input type="file" name="file" accept=".json,application/json" required></label><label class="check"><input type="checkbox" name="publish" value="1" checked> Publish right away</label><button class="btn">Upload</button></form>
 <h2>Startups to review (${pending.length})</h2>${pending.map((s) => h`<div class="card"><h3>${s.name}</h3><p>${s.tagline}</p><p class="meta"><a href="${s.url}" rel="noopener noreferrer">${s.url}</a><span>${s.category}</span><span>${s.city}</span><span>${s.founders}</span><span>${s.founded}</span><span>${s.revenue != null && pesos(s.revenue)}</span><span>${s.email}</span></p>${paras(s.story)}<div class="acts">${act('startups', s.id, 'live', 'Approve', '')}${act('startups', s.id, 'delete', 'Delete')}</div></div>`)}
+<h2>Jobs sent by founders (${jobs.filter((j) => j.status === 'pending').length} to review)</h2>${jobs.map((j) => h`<div class="card"><h3>${j.title}</h3><p class="meta"><span>${j.name}</span><span>${j.place}</span><span>${j.remote ? 'Remote' : ''}</span><span>${j.kind}</span><a href="${j.url}" rel="noopener noreferrer">${j.url}</a><span>${j.email}</span>${j.expires && h`<span>Shown until ${day(j.expires)}</span>`}</p><div class="acts">${j.status === 'pending' && act('jobs', j.id, 'live', 'Approve for 30 days', '')}${act('jobs', j.id, 'delete', 'Delete')}</div></div>`)}
+<h2>Careers pages</h2><ul class="links">${sources.map((r) => h`<li><a href="/startups/${r.slug}">${r.slug}</a> <span>${r.result}. Last worked ${r.ok ? day(r.ok) : 'never'}.</span></li>`)}</ul>
 <h2>News drafts (${drafts.length})</h2>${drafts.map((a) => h`<div class="card"><h3>${a.title}</h3>${a.note && h`<p class="errors">Held back: ${a.note}</p>`}<p>${a.summary}</p>${paras(a.body)}<ul class="links">${a.sources.map(link)}</ul><div class="acts">${act('articles', a.id, 'live', 'Publish', '')}${act('articles', a.id, 'delete', 'Delete')}</div></div>`)}
 <h2>Latest news</h2><ul class="links">${live.map((a) => h`<li class="acts"><a href="/news/${a.slug}">${a.title}</a>${act('articles', a.id, 'draft', 'Take down')}</li>`)}</ul>
 <h2>Daily runs</h2><ul class="links">${runs.map((r) => h`<li>${r.day}: ${r.finished ? r.result : `failed, ${r.result}`}</li>`)}</ul>`;
@@ -123,7 +156,7 @@ const place = (c) => { try { return c && c !== 'ZZ' ? places.of(c) : 'Unknown'; 
 const share = (n, all) => all ? (n && n / all < 0.01 ? 'under 1%' : `${Math.round(100 * n / all)}%`) : '0%';
 const table = (caption, first, cols, rows, empty) => h`<section><h2>${caption}</h2>${rows.length ? h`<div class="panel"><table><thead><tr><th scope="col">${first}</th>${cols.map((c) => h`<th scope="col">${c}</th>`)}</tr></thead><tbody>${rows.map(([name, ...v]) => h`<tr><th scope="row">${name}</th>${v.map((x) => h`<td>${typeof x === 'number' ? num(x) : x}</td>`)}</tr>`)}</tbody></table></div>` : h`<p class="panel none">${empty}</p>`}</section>`;
 const tile = (label, value, note) => h`<div class="tile"><dt>${label}</dt><dd>${num(value)}</dd><p>${note}</p></div>`;
-const PAGES = { '/': 'Home', '/startups': 'Startup list', '/news': 'News list', '/about': 'About', '/submit': 'Add your startup' };
+const PAGES = { '/': 'Home', '/startups': 'Startup list', '/news': 'News list', '/jobs': 'Jobs', '/jobs/post': 'Post a job', '/about': 'About', '/submit': 'Add your startup' };
 
 export const analytics = (r) => {
   const { traffic: t } = r, loads = t.people + t.unsure + t.botTotal, pages = (list) => list.map((p) => [h`<a href="${p.path}">${p.title ?? PAGES[p.path] ?? p.path}</a>`, p.visitors, p.views]);

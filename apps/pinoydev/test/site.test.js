@@ -1,39 +1,48 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import pg from 'pg';
 import { open } from '../src/db.js';
 import { app } from '../src/server.js';
 import { country } from '../src/geo.js';
+import { tidy, sync, posting, links, inPH, READERS } from '../src/jobs.js';
 import { stats, botName, today } from '../src/stats.js';
 import { refusesAI, strayNumbers, longestCopy, parseFeed, plain, write } from '../src/news.js';
 
-const db = open(':memory:'); let server, base;
+// Runs on SQLite in memory, or on Postgres in a schema of its own: TEST_DATABASE_URL=postgres://... npm test
+let where = ':memory:', drop = async () => {};
+if (process.env.TEST_DATABASE_URL) {
+  const pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL }), name = `test_${process.pid}_${Date.now()}`;
+  await pool.query(`CREATE SCHEMA ${name}`); drop = async () => { await pool.query(`DROP SCHEMA ${name} CASCADE`); await pool.end(); };
+  const u = new URL(process.env.TEST_DATABASE_URL); u.searchParams.set('options', `-c search_path=${name}`); where = u.href;
+}
+const db = await open(where); let server, base;
 const now = new Date().toISOString();
-db.prepare("INSERT INTO startups (slug,name,tagline,url,category,source,status,created) VALUES ('acme','Acme','Does things','https://acme.ph/','Fintech','pinoydev','live',?)").run(now);
-db.prepare("INSERT INTO redirects VALUES ('/events/old','/news/new')").run();
+(await db.run("INSERT INTO startups (slug,name,tagline,url,category,source,status,created) VALUES ('acme','Acme','Does things','https://acme.ph/','Fintech','pinoydev','live',?)", now));
+(await db.run("INSERT INTO redirects VALUES ('/events/old','/news/new')"));
 before(async () => { server = app(db, { adminPassword: 'pw', locate: () => 'PH' }); await new Promise((r) => server.listen(0, r)); base = `http://localhost:${server.address().port}`; });
-after(() => server.close());
+after(async () => { await new Promise((r) => { server.close(r); server.closeAllConnections(); }); await db.close(); await drop(); });
 const get = (p, headers) => fetch(base + p, { redirect: 'manual', headers });
 const post = (p, body = {}, headers = {}) => fetch(base + p, { method: 'POST', redirect: 'manual', body: new URLSearchParams(body), headers: { origin: base, ...headers } });
 const good = { name: 'Bago <b>', tagline: 'New "thing"', url: 'https://bago.ph', category: 'AI', email: 'a@b.co', revenue: '₱50,000', story: '<script>x</script>' };
 
-test('pages load', async () => { for (const p of ['/', '/startups', '/startups/acme', '/news', '/submit', '/about', '/feed.xml', '/sitemap.xml', '/robots.txt', '/static/style.css', '/admin']) assert.equal((await get(p)).status, 200, p); });
+test('pages load', async () => { for (const p of ['/', '/startups', '/startups/acme', '/news', '/jobs', '/jobs/post', '/jobs?q=%25&city=x&field=Data', '/submit', '/about', '/feed.xml', '/sitemap.xml', '/robots.txt', '/static/style.css', '/admin']) assert.equal((await get(p)).status, 200, p); });
 test('odd input gives 404, not a crash', async () => { for (const p of ['/nope', '/static/../package.json', '/static/%2e%2e/package.json', '/news/x', '/startups/%27']) assert.equal((await get(p)).status, 404, p); assert.equal((await get("/startups?q=%25'%22&sort=x&category=y")).status, 200); });
 test('old posts redirect and spam pages are gone', async () => {
   const r = await get('/events/old/'); assert.equal(r.status, 301); assert.equal(r.headers.get('location'), '/news/new');
   for (const p of ['/goods/detail/K1', '/?goods/detail/K1', '/sitemap-5.xml', '/?sitemap-719.xml']) assert.equal((await get(p)).status, 410, p);
 });
 test('votes toggle and count once per visitor', async () => {
-  const votes = () => db.prepare("SELECT votes FROM startups WHERE slug='acme'").get().votes;
-  const cookie = (await post('/startups/acme/vote')).headers.get('set-cookie').split(';')[0]; assert.equal(votes(), 1);
-  await post('/startups/acme/vote', {}, { cookie }); assert.equal(votes(), 0);
-  await post('/startups/acme/vote', {}, { cookie: 'v=forged.sig' }); assert.equal(votes(), 1);
+  const votes = async () => (await db.one("SELECT votes FROM startups WHERE slug='acme'")).votes;
+  const cookie = (await post('/startups/acme/vote')).headers.get('set-cookie').split(';')[0]; assert.equal(await votes(), 1);
+  await post('/startups/acme/vote', {}, { cookie }); assert.equal(await votes(), 0);
+  await post('/startups/acme/vote', {}, { cookie: 'v=forged.sig' }); assert.equal(await votes(), 1);
 });
 test('posts from other sites are refused', async () => { assert.equal((await post('/startups/acme/vote', {}, { origin: 'https://evil.example' })).status, 403); });
 test('a listing is checked, hidden until approved, and escaped', async () => {
   for (const bad of [{ url: 'javascript:alert(1)' }, { email: '' }, { category: 'x' }, { revenue: 'lots' }, { founded: '3000' }]) assert.equal((await post('/submit', { ...good, ...bad })).status, 422);
   assert.equal((await post('/submit', good)).status, 200);
   assert.equal((await get('/startups/bago-b')).status, 404);
-  const id = db.prepare("SELECT id FROM startups WHERE slug='bago-b'").get().id;
+  const id = (await db.one("SELECT id FROM startups WHERE slug='bago-b'")).id;
   await post(`/admin/startups/${id}/live`); assert.equal((await get('/startups/bago-b')).status, 404, 'needs login');
   assert.equal((await post('/admin/login', { password: 'no' })).status, 401);
   const cookie = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
@@ -44,10 +53,10 @@ test('a listing is checked, hidden until approved, and escaped', async () => {
 });
 test("a founder's version replaces ours", async () => {
   await post('/submit', { ...good, name: 'Acme', url: 'https://www.acme.ph/' });
-  const id = db.prepare("SELECT id FROM startups WHERE status='pending'").get().id;
+  const id = (await db.one("SELECT id FROM startups WHERE status='pending'")).id;
   const cookie = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
   await post(`/admin/startups/${id}/live`, {}, { cookie });
-  const rows = db.prepare("SELECT slug, source, votes FROM startups WHERE name='Acme'").all().map((r) => ({ ...r })); assert.deepEqual(rows, [{ slug: 'acme', source: 'founder', votes: 1 }]);
+  const rows = (await db.all("SELECT slug, source, votes FROM startups WHERE name='Acme'")).map((r) => ({ ...r })); assert.deepEqual(rows, [{ slug: 'acme', source: 'founder', votes: 1 }]);
 });
 test('robots rules', () => {
   assert.ok(refusesAI('User-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /')); assert.ok(refusesAI('User-agent: *\nDisallow: /'));
@@ -63,14 +72,14 @@ test('feeds: only links to the source itself', () => {
   assert.deepEqual(parseFeed(`<rss><channel>${item('https://www.a.ph/1?utm_source=x')}${item('https://evil.ph/2')}${item('javascript:1')}</channel></rss>`, { name: 'A', host: 'a.ph' }).map((i) => i.url), ['https://www.a.ph/1']);
 });
 test('writing: publishes good summaries, holds back doubtful ones', async () => {
-  const add = db.prepare("INSERT INTO items (url,source,title,text,published,state) VALUES (?,'S',?,?,?,'new')");
-  const a = add.run('https://s.ph/a', 'Alpha raises 5M', 'Startup Alpha raised 5M.', now).lastInsertRowid, b = add.run('https://s.ph/b', 'Beta', 'Startup Beta launched.', now).lastInsertRowid; add.run('https://s.ph/c', 'Gamma', 'Other startup.', now);
+  const add = async (...v) => (await db.one("INSERT INTO items (url,source,title,text,published,state) VALUES (?,'S',?,?,?,'new') RETURNING id", ...v)).id;
+  const a = await add('https://s.ph/a', 'Alpha raises 5M', 'Startup Alpha raised 5M.', now), b = await add('https://s.ph/b', 'Beta', 'Startup Beta launched.', now); await add('https://s.ph/c', 'Gamma', 'Other startup.', now);
   const replies = [{ stories: [{ item_ids: [Number(a), 9999] }, { item_ids: [Number(b), Number(a)] }] }, { title: 'Alpha gets 5M', summary: 's', paragraphs: ['p'] }, { title: 'Beta has 300 users', summary: 's', paragraphs: ['p'] }];
   const client = { beta: { messages: { parse: async () => ({ stop_reason: 'end_turn', parsed_output: replies.shift() }) } } };
   assert.equal(await write(db, client, () => {}), 2);
-  assert.equal(db.prepare("SELECT status FROM articles WHERE slug='alpha-gets-5m'").get().status, 'live');
-  assert.match(db.prepare("SELECT status || note n FROM articles WHERE slug='beta-has-300-users'").get().n, /draft.*300/);
-  assert.equal(db.prepare("SELECT state FROM items WHERE url='https://s.ph/c'").get().state, 'skipped');
+  assert.equal((await db.one("SELECT status FROM articles WHERE slug='alpha-gets-5m'")).status, 'live');
+  assert.match((await db.one("SELECT status || note n FROM articles WHERE slug='beta-has-300-users'")).n, /draft.*300/);
+  assert.equal((await db.one("SELECT state FROM items WHERE url='https://s.ph/c'")).state, 'skipped');
   assert.match(await (await get('/news/alpha-gets-5m')).text(), /https:\/\/s\.ph\/a/);
 });
 
@@ -78,25 +87,25 @@ test('uploading news: needs login, adds once, skips the same event, rejects bad 
   const send = (data, cookie, raw) => { const f = new FormData(); f.set('file', new Blob([raw ?? JSON.stringify(data)]), 'n.json'); f.set('publish', '1'); return fetch(base + '/admin/import', { method: 'POST', body: f, headers: { origin: base, cookie } }); };
   const src = (url) => [{ name: 'S', title: 'T', url, published: now }];
   const file = { format: 'pinoydev-news', version: 1, created: now, articles: [{ title: 'Delta opens a Cebu office for farmers', summary: 's', paragraphs: ['p <i>'], sources: src('https://s.ph/d') }, { title: 'Delta opens Cebu office serving farmers', summary: 's', paragraphs: ['p'], sources: src('https://t.ph/d') }] };
-  const count = () => db.prepare('SELECT count(*) n FROM articles').get().n, before = count();
-  assert.equal((await send(file, '')).status, 404); assert.equal(count(), before);
+  const count = async () => (await db.one('SELECT count(*) n FROM articles')).n, before = await count();
+  assert.equal((await send(file, '')).status, 404); assert.equal(await count(), before);
   const cookie = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
-  assert.match(await (await send(file, cookie)).text(), /1 article added[\s\S]*Looks the same/); assert.equal(count(), before + 1);
-  assert.match(await (await send(file, cookie)).text(), /0 articles added[\s\S]*already used/); assert.equal(count(), before + 1);
+  assert.match(await (await send(file, cookie)).text(), /1 article added[\s\S]*Looks the same/); assert.equal(await count(), before + 1);
+  assert.match(await (await send(file, cookie)).text(), /0 articles added[\s\S]*already used/); assert.equal(await count(), before + 1);
   assert.equal((await send(null, cookie, 'junk')).status, 422);
   const bad = structuredClone(file); bad.articles[0].sources = src('https://s.ph/new'); bad.articles[0].title = 'Totally different subject here'; bad.articles[1].sources[0].url = 'javascript:1';
-  assert.equal((await send(bad, cookie)).status, 422); assert.equal(count(), before + 1, 'all or nothing');
+  assert.equal((await send(bad, cookie)).status, 422); assert.equal(await count(), before + 1, 'all or nothing');
   assert.ok((await (await get('/known.json')).json()).urls.includes('https://s.ph/d'));
 });
 
 test('analytics: people, repeat visits, bots and junk', async () => {
-  db.exec('DELETE FROM views; DELETE FROM loads');
+  await db.exec('DELETE FROM views; DELETE FROM loads');
   const ua = 'Mozilla/5.0 (Macintosh) Safari/605', hit = (p, h = {}) => post(`/hit?p=${encodeURIComponent(p)}`, {}, { 'user-agent': ua, ...h });
   const cookie = (await hit('/startups/acme')).headers.get('set-cookie').split(';')[0];
   await hit('/startups/acme/', { cookie }); await hit('/', { cookie }); await hit('/startups/acme');
   await hit('/nope'); await hit('/news/<script>'); await hit('/', { 'user-agent': 'Googlebot/2.1' });
   await get('/', { 'user-agent': ua }); await get('/', { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' }); await get('/nope', { 'user-agent': ua });
-  const r = stats(db).report(7);
+  const r = await stats(db).report(7);
   assert.deepEqual({ ...r.now }, { visitors: 2, views: 4 });
   assert.deepEqual(r.startups.map((s) => [s.title, s.visitors, s.views]), [['Acme', 2, 3]]);
   assert.deepEqual(r.countries.map((c) => ({ ...c })), [{ country: 'PH', visitors: 2, views: 4 }]);
@@ -104,7 +113,7 @@ test('analytics: people, repeat visits, bots and junk', async () => {
   assert.equal(r.daily.length, 7); assert.equal(r.daily.at(-1).day, today()); assert.equal(r.daily.at(-1).views, 4);
   assert.doesNotMatch(await (await get('/admin/analytics')).text(), /Popular startups/, 'needs login');
   const admin = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0];
-  await hit('/', { cookie: admin }); assert.equal(stats(db).report(7).now.views, 4, 'admin not counted');
+  await hit('/', { cookie: admin }); assert.equal((await stats(db).report(7)).now.views, 4, 'admin not counted');
   const t = await (await get('/admin/analytics?days=7', { cookie: admin })).text(); assert.match(t, /Philippines/); assert.match(t, /Popular startups/);
 });
 test('countries and bot names', () => {
@@ -127,6 +136,56 @@ test('SEO: every public page is described, and the sitemap follows the database'
     for (const [, j] of t.matchAll(/ld\+json">(.*?)<\/script>/gs)) JSON.parse(j);
   }
   assert.match(await (await get('/startups?q=x')).text(), /noindex/); assert.match(await (await get('/startups?sort=new')).text(), /canonical" href="http:\/\/localhost:3000\/startups"/);
-  db.prepare("INSERT INTO articles (slug,title,summary,body,kind,status,created) VALUES ('xss','</script><script>x','s','b','summary','live',?)").run(now);
+  (await db.run("INSERT INTO articles (slug,title,summary,body,kind,status,created) VALUES ('xss','</script><script>x','s','b','summary','live',?)", now));
   assert.doesNotMatch(await (await get('/news/xss')).text(), /<script>x/); assert.match(await (await get('/sitemap.xml')).text(), /news\/xss/); assert.equal((await get('/static/share.png')).status, 200);
+});
+
+test('database: a failed transaction leaves nothing, others wait, search ignores capitals, big numbers fit', async () => {
+  await assert.rejects(db.tx(async (t) => { await t.run("INSERT INTO redirects VALUES ('/tx','/x')"); throw new Error('stop'); }), /stop/);
+  assert.equal(await db.one("SELECT 1 FROM redirects WHERE path = '/tx'"), undefined);
+  await Promise.all(Array.from({ length: 20 }, (_, i) => db.tx((t) => t.run('INSERT INTO loads VALUES (?,?,1) ON CONFLICT (day, bot) DO UPDATE SET n = loads.n + 1', '2000-01-01', 'x'))));
+  assert.equal((await db.one("SELECT n FROM loads WHERE day = '2000-01-01'")).n, 20);
+  assert.match(await (await get('/startups?q=ACM')).text(), /Acme/);
+  await db.run("UPDATE startups SET revenue = ? WHERE slug = 'acme'", 99999999999); assert.equal((await db.one("SELECT revenue FROM startups WHERE slug = 'acme'")).revenue, 99999999999);
+});
+test('admin password can be a hash', async () => {
+  const { scryptSync } = await import('node:crypto'), hash = `00ff:${scryptSync('long $ecret#1', Buffer.from('00ff', 'hex'), 32).toString('hex')}`;
+  const s = app(db, { adminHash: hash }); await new Promise((r) => s.listen(0, r)); const at = `http://localhost:${s.address().port}`;
+  const login = async (password) => (await fetch(at + '/admin/login', { method: 'POST', redirect: 'manual', headers: { origin: at }, body: new URLSearchParams({ password }) })).status;
+  assert.equal(await login('long $ecret#1'), 303); assert.equal(await login('no'), 401); assert.equal(await login(''), 401); s.closeAllConnections(); s.close();
+});
+
+const ph = (more) => ({ title: 'Data Analyst', url: 'https://j.co/1', place: 'Taguig City, Metro Manila, Philippines', posted: now, ...more });
+test('jobs: only open Philippine ones, once each', () => {
+  assert.deepEqual(tidy([ph(), ph({ url: 'https://j.co/2' }), ph({ title: 'Abroad', place: 'Singapore, Singapore' }), ph({ title: 'SF', place: 'San Francisco, United States', remote: true }), ph({ title: 'No place', place: '' }), ph({ title: 'Legal Counsel (Malaysia)', place: 'Philippines' }), ph({ title: 'General Application - Join Us' }), ph({ title: 'Old', posted: '2020-01-01' }), ph({ title: 'Closed', until: '2020-01-01' }), ph({ title: 'Bad', url: 'javascript:alert(1)' })]),
+    [{ title: 'Data Analyst', url: 'https://j.co/1', place: 'Taguig City, Metro Manila', city: 'Taguig', remote: 0, kind: null, field: 'Data', posted: now }]);
+  for (const no of ['Remote', '', 'Los Angeles', 'Los Angeles, United States', 'Santa Rosa, California', 'Hong Kong, SAR', 'Singapore, Singapore']) assert.equal(inPH(no), false, no);
+  for (const yes of ['Angeles City, Pampanga', 'Philippines', 'BGC', 'Cebu City', 'Bohol, Central Visayas', 'Makati, Metro Manila']) assert.equal(inPH(yes), true, yes);
+});
+test('jobs: readers', async () => {
+  const l = await READERS.lever('x', async () => JSON.stringify([{ text: 'A', hostedUrl: 'https://l/1', country: 'CN', categories: { location: 'Shanghai', allLocations: ['Shanghai', 'Taguig City, Metro Manila, Philippines'] } }, { text: 'B', hostedUrl: 'https://l/2', country: 'PH', categories: { location: 'Any' } }, { text: 'C', hostedUrl: 'https://l/3', country: 'SG', categories: { location: 'Singapore' } }]));
+  assert.deepEqual(tidy(l).map((j) => j.title), ['A', 'B']);
+  await assert.rejects(READERS.lever('x', async () => '{"ok":false}'), /layout/);
+  assert.equal(posting('<script type="application/ld+json">{"@graph":[{"@type":"JobPosting","title":"Nurse &amp; more","jobLocation":{"address":{"addressLocality":"Makati","addressCountry":"PH"}}}]}</script>').place, 'Makati, Philippines');
+  assert.deepEqual(links('<a href="/job/1">One</a> x <a href="https://evil.co/job/2">Two</a><a href="/job/3">Three</a>', 'https://a.co/', /^\/job\//).map((a) => a.url), ['https://a.co/job/1', 'https://a.co/job/3']);
+});
+test('jobs: a check adds, updates and removes, and a broken page keeps what we had', async () => {
+  const feed = (...titles) => async () => JSON.stringify(titles.map((t) => ({ text: t, hostedUrl: `https://l.co/${t}`, country: 'PH', createdAt: Date.now(), categories: { location: 'Makati' } }))), src = ['acme', 'lever', 'x'];
+  const have = async () => (await db.all("SELECT title FROM jobs WHERE source = 'feed' ORDER BY title")).map((r) => r.title);
+  assert.equal(await sync(db, src, feed('One', 'Two')), 2); await new Promise((r) => setTimeout(r, 5));
+  await sync(db, src, feed('Two', 'Three')); assert.deepEqual(await have(), ['Three', 'Two']);
+  await sync(db, src, feed()); await sync(db, src, async () => { throw new Error('down'); }); assert.deepEqual(await have(), ['Three', 'Two']);
+  assert.match((await db.one("SELECT result FROM job_sources WHERE slug = 'acme'")).result, /down/);
+  assert.equal(await sync(db, ['nobody', 'lever', 'x'], feed('One')), null);
+  assert.match(await (await get('/jobs?city=Makati')).text(), /Three/); assert.doesNotMatch(await (await get('/jobs?city=Cebu')).text(), /Three/); assert.match(await (await get('/startups/acme')).text(), /Open jobs/);
+});
+test('jobs: a founder post waits for approval, then ends', async () => {
+  const j = { startup: 'acme', title: 'Chef <i>', city: 'Makati', kind: 'Full-time', url: 'https://acme.ph/jobs/chef', email: 'boss@acme.ph' };
+  for (const bad of [{ startup: 'nobody' }, { city: 'Singapore' }, { city: '' }, { url: 'javascript:alert(1)' }, { kind: 'x' }, { email: '' }]) assert.equal((await post('/jobs/post', { ...j, ...bad })).status, 422, JSON.stringify(bad));
+  assert.equal((await post('/jobs/post', j)).status, 200); assert.equal((await post('/jobs/post', j)).status, 422, 'sent twice');
+  assert.doesNotMatch(await (await get('/jobs')).text(), /Chef/);
+  const { id } = await db.one("SELECT id FROM jobs WHERE title = 'Chef <i>'"); await post(`/admin/jobs/${id}/live`); assert.doesNotMatch(await (await get('/jobs')).text(), /Chef/, 'needs login');
+  const cookie = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0]; assert.match(await (await get('/admin', { cookie })).text(), /boss@acme\.ph/);
+  await post(`/admin/jobs/${id}/live`, {}, { cookie }); const t = await (await get('/jobs')).text(); assert.match(t, /Chef &lt;i&gt;/); assert.doesNotMatch(t, /boss@/);
+  await db.run('UPDATE jobs SET expires = ? WHERE id = ?', '2020-01-01', id); assert.doesNotMatch(await (await get('/jobs')).text(), /Chef/);
 });

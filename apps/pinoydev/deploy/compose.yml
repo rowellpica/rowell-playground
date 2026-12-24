@@ -1,0 +1,48 @@
+# The site and its database. nginx and certbot run on the server itself and pass visitors to 127.0.0.1:3000.
+name: pinoydev
+x-safe: &safe
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging: { driver: json-file, options: { max-size: 10m, max-file: '3' } }
+services:
+  app:
+    <<: *safe
+    image: pinoydev:latest
+    init: true
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      BASE_URL: https://www.pinoydev.net
+      TRUST_PROXY: '1'
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      SECRET: ${SECRET:?}
+      ADMIN_HASH: ${ADMIN_HASH:-}
+      DATABASE_URL: postgres://pinoydev:${DB_APP_PASSWORD:?}@db:5432/pinoydev
+    ports: ['127.0.0.1:3000:3000']
+    tmpfs: ['/tmp']
+    networks: [data, out]
+    mem_limit: 450m
+    pids_limit: 200
+    healthcheck: { test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:3000/healthz'], interval: 20s, timeout: 4s, retries: 5, start_period: 30s }
+  db:
+    <<: *safe
+    image: postgres:17-alpine
+    # Sized for a 1 GB server.
+    command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'max_connections=25', '-c', 'work_mem=4MB', '-c', 'maintenance_work_mem=32MB']
+    environment:
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: '--locale-provider=builtin --locale=C.UTF-8 --encoding=UTF8'
+      APP_PASSWORD: ${DB_APP_PASSWORD}
+    volumes: ['db:/var/lib/postgresql/data', './db-init.sh:/docker-entrypoint-initdb.d/init.sh:ro']
+    tmpfs: ['/tmp', '/var/run/postgresql']
+    networks: [data]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    shm_size: 64m
+    mem_limit: 256m
+    pids_limit: 100
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -q -h 127.0.0.1 -U postgres -d pinoydev'], interval: 10s, timeout: 4s, retries: 10 }
+networks:
+  data: { internal: true } # the database has no way in or out except the app
+  out: {}
+volumes: { db: {} }
