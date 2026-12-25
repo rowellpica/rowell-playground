@@ -7,8 +7,9 @@ import { CASE2 } from './case2'
 import { CASE3 } from './case3'
 import { CASE4 } from './case4'
 
+/** Add a new case at the end, with the next free number. Then follow "Add a new case" in README.md. */
 export const CASES: Case[] = [CASE1, CASE2, CASE3, CASE4]
-export const caseOf = (s: State) => CASES[(s.case ?? 1) - 1]
+export const caseOf = (s: State) => CASES.find(c => c.no === (s.case ?? 1))!
 export const CLUES: Record<string, Clue> = Object.assign({}, ...CASES.map(c => c.clues))
 export const INSIGHTS: Record<string, Insight> = Object.assign({}, ...CASES.map(c => c.insights))
 for (const [k, i] of Object.entries(INSIGHTS)) if (i.core) CORE.add(k)

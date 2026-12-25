@@ -13,26 +13,22 @@ import { cat, fan, icon, item, ITEM_NAME, radyo } from '../art/things'
 import { street } from '../art/street'
 import { both } from '../i18n'
 import { apply, blip, play, sfx, vol, wake } from '../audio'
+import * as saves from '../save'
 import { shareCard } from './card'
 import { counts, market, serve, shelf, soldOut } from './shop'
 import { $, $$, esc, h, pace, peso, sleep } from './dom'
 
-const SAVE = 'sabi-sabi:save', FRI = 'sabi-sabi:friday', SEEN = 'sabi-sabi:endings', OPT = 'sabi-sabi:opts', PICK = 'sabi-sabi:case'
-const load = <T,>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') as T } catch { return null } }
-const store = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* private window: the game still runs */ } }
 const KIND: Record<Kind, [string, string]> = { nakita: ['NAKITA', 'SEEN'], sabi: ['SABI LANG', 'HEARSAY'], gamit: ['EBIDENSYA', 'EVIDENCE'] }
 // English unless the player chose Filipino, whatever language the phone is in.
-const opts = { speed: 1, lang: 'en' as Lang, ...load<{ speed: number; lang: Lang; sound: boolean; music: boolean }>(OPT) }
-const keep = () => store(OPT, { speed: opts.speed, lang: opts.lang, ...vol })
+const opts = { speed: 1, lang: 'en' as Lang }
+const keep = () => { Object.assign(saves.doc.opts, { speed: opts.speed, lang: opts.lang, ...vol }); saves.persist() }
 const speak = (l: Lang) => { opts.lang = l; keep(); setLang(l) }
-if ('sound' in opts) { vol.sound = opts.sound!; vol.music = opts.music! }
+function recall() { const o = saves.doc.opts; if ([0, 1, 2].includes(o.speed!)) opts.speed = o.speed!; if (o.lang === 'fil' || o.lang === 'en') opts.lang = o.lang; vol.sound = o.sound ?? vol.sound; vol.music = o.music ?? vol.music }
 
 let S: State, app: HTMLElement
 /** Story text for the screen, in the language in use. */
 const say = (raw: string) => esc(tr(raw).replaceAll('{me}', S.name))
-const seenKey = (no: number, e: string) => (no === 1 ? '' : no + ':') + e
-const seenIn = (no: number) => { const all = load<string[]>(SEEN) ?? []; return ENDING_IDS.filter(e => all.includes(seenKey(no, e))).length }
-const friKey = () => FRI + (S.case && S.case > 1 ? S.case : '')
+const seenIn = (no: number) => saves.seen(no).length
 /** In Case 3 the cat is the mystery, so nothing on screen may show her until she is home. */
 const noCat = () => has(S.flags, 'walang_pusa') && !(has(S.flags, 'plano_lihim') && S.day === caseOf(S).days.length)
 let onStage: { id: CharId; ex: Expr; seed: number } | null = null
@@ -41,7 +37,7 @@ let log: (() => string)[] = []
 
 // ---------- frame ----------
 export function boot(el: HTMLElement) {
-  app = el; setLang(opts.lang); onLang(words)
+  app = el; recall(); setLang(opts.lang); onLang(words)
   addEventListener('keydown', e => {
     if (e.repeat) return
     const sheet = document.querySelector('.sheet:last-of-type')
@@ -89,7 +85,7 @@ function words() {
 }
 function hud() { $('.money').textContent = peso(S.money); const n = $('.book b'); n.textContent = String(S.clues.length); n.hidden = !S.clues.length }
 function mood() { if (!S || !document.querySelector('.game')) return play(document.querySelector('.title') ? 'day' : ''); play(S.phase === 'night' ? 'night' : S.day === caseOf(S).days.length ? 'pista' : caseOf(S).days[S.day - 1].weather === 'ulan' ? 'rain' : 'day') }
-const save = () => store(SAVE, S)
+const save = () => saves.putRun(S)
 
 // ---------- the person at the window ----------
 async function enter(id: CharId, ex: Expr = 'normal', seed = 1) {
@@ -291,7 +287,7 @@ async function night() {
     if (v !== 'none') { sfx('knock'); await sleep(600); await enter(v); await runScene(c.scenes['v_' + v], S, io) }
   } else await runScene(c.scenes[d.night], S, io)
   await leave(); S.day++; S.step = 0; S.phase = 'day'; S.today = newDay()
-  if (S.day === c.days.length - 1) store(friKey(), S)
+  if (S.day === c.days.length - 1) saves.putPoint(S)
   save(); $('.talk').innerHTML = ''
 }
 
@@ -376,8 +372,8 @@ async function proof(): Promise<number> {
 
 // ---------- ending ----------
 function ending(e: EndingId) {
-  const c = caseOf(S), seen = load<string[]>(SEEN) ?? []; if (add(seen, seenKey(c.no, e))) store(SEEN, seen)
-  const E = c.endings[e], r = C.rank(S), fri = load<State>(friKey()), after = CASES[c.no] as typeof c | undefined; play(E.tone === 'good' ? 'pista' : 'night')
+  const c = caseOf(S); saves.sawEnding(c.no, e)
+  const E = c.endings[e], r = C.rank(S), fri = saves.getPoint(c.no), after = CASES[CASES.indexOf(c) + 1] as typeof c | undefined; play(E.tone === 'good' ? 'pista' : 'night')
   $('.game').classList.add('over', 'fiesta')
   const solved = e === 'nang_buo' || e === 'totoo' || e === 'sagot', left = coreOf(c) - coreCount(S), late = c.days[c.days.length - 2].name
   const blamed = S.flags.find(f => f.startsWith('mali_'))?.slice(5) as CharId | undefined
@@ -389,31 +385,35 @@ function ending(e: EndingId) {
     ${solved ? '' : `<p class="fine">${left > 2 ? tr(`May ${left} mahalagang bagay ka pang hindi napagtanto.`, `There are ${left} important things you haven’t worked out yet.`) : tr('Malapit ka na. Hawak mo na halos lahat.', 'You’re close. You already have almost everything.')}</p>`}
     <div class="btns"><button class="big share">${tr('I-share ang resulta', 'Share your result')}</button>${after ? `<button class="mid nextcase">${tr('Susunod na kaso', 'Next case')}: ${say(after.title)}</button>` : ''}${fri ? `<button class="mid fri">${tr(`Ulitin mula ${late}`, `Replay from ${tr(late)}`)}</button>` : ''}<button class="mid again">${tr('Bagong simula', 'Start over')}</button></div>
     <p class="fine">${say(c.outro)}</p>`)
-  const home = (no: number) => { localStorage.removeItem(SAVE); store(PICK, no); location.reload() }
+  const home = (no: number) => { saves.doc.pick = no; saves.persist(); location.reload() }
   $('.share', el).onclick = () => void shareCard(S, e)
-  $('.nextcase', el)?.addEventListener('click', () => home(c.no + 1))
+  $('.nextcase', el)?.addEventListener('click', () => home(after!.no))
   $('.fri', el)?.addEventListener('click', () => { S = fri!; save(); el.remove(); void run() })
-  $('.again', el).onclick = () => home(c.no)
+  $('.again', el).onclick = () => { saves.dropRun(c.no); home(c.no) }
 }
 
 // ---------- title ----------
+const going = (no: number) => { const r = saves.getRun(no); return !!r && r.phase !== 'end' }
 function title() {
   crush.boys = false
-  const old = load<State>(SAVE), ok = old?.v === 1, typed = document.querySelector<HTMLInputElement>('.menu input')?.value
-  let pick = Math.min(CASES.length, Math.max(1, load<number>(PICK) ?? 1))
+  const typed = document.querySelector<HTMLInputElement>('.menu input')?.value
+  let pick = (CASES.find(c => c.no === saves.doc.pick) ?? CASES[0]).no, old: State | null = null
   S = newState('Apo', 5); S.day = 7
   app.innerHTML = `<main class="game title fiesta"><section class="scene"><div class="sky"></div><div class="world">${street(6, true)}</div><div class="crowd">${(['tonyo', 'marivic', 'kap', 'lovely', 'sir', 'jepoy', 'bebang', 'buknoy'] as CharId[]).map((c, i) => portrait(c, (['normal', 'normal', 'happy', 'happy', 'worried', 'normal', 'sly', 'happy'] as Expr[])[i])).join('')}</div>
   <div class="langs" role="group" aria-label="Language">${([['en', 'English'], ['fil', 'Filipino']] as [Lang, string][]).map(([l, n]) => `<button data-l="${l}" class="${lang.now === l ? 'on' : ''}" aria-pressed="${lang.now === l}">${n}</button>`).join('')}</div></section>
   <section class="menu"><h1 class="sign"><small>${tr('Tindahan ni Lola Caring', 'Lola Caring’s corner store')}</small><span>Sabi-Sabi</span><span>Store</span></h1><p class="tag">${tr('Sino ang nakakita? <br>Sino ang nagsabi lang?', 'Who saw it? <br>Who only heard it?')}</p>
-  ${ok ? `<button class="big cont">${tr('Ituloy', 'Continue')}<small>${tr(`Kaso ${old!.case ?? 1}`, `Case ${old!.case ?? 1}`)}, ${old!.phase === 'end' ? tr('tingnan ang wakas', 'see the ending') : tr(caseOf(old!).days[old!.day - 1].name)}</small></button>` : ''}
-  <form><div class="cases" role="group" aria-label="${tr('Mga kaso', 'Cases')}">${CASES.map(c => `<button type="button" data-n="${c.no}"><i>${c.no}</i><b>${say(c.title)}</b><small aria-label="${tr(`${seenIn(c.no)} sa 5 wakas`, `${seenIn(c.no)} of 5 endings`)}">${'★'.repeat(seenIn(c.no))}${'☆'.repeat(5 - seenIn(c.no))}</small></button>`).join('')}</div><p class="pitch"></p>
-  <label>${tr('Ano’ng pangalan mo?', 'What’s your name?')}<input maxlength="14" value="${esc(typed ?? (ok ? old!.name : ''))}" placeholder="Apo" autocomplete="off" autocapitalize="words"></label><button class="big new ${ok ? 'second' : ''}">${ok ? tr('Magsimula ng bago', 'Start a new game') : tr('Buksan ang tindahan', 'Open the store')}</button></form></section></main>`
+  <button class="big cont" hidden></button>
+  <form><div class="cases ${CASES.length > 4 ? 'many' : ''}" role="group" aria-label="${tr('Mga kaso', 'Cases')}">${CASES.map(c => `<button type="button" data-n="${c.no}" class="${going(c.no) ? 'going' : ''}"><i>${c.no}</i><b>${say(c.title)}</b><small aria-label="${tr(`${seenIn(c.no)} sa 5 wakas`, `${seenIn(c.no)} of 5 endings`)}">${'★'.repeat(seenIn(c.no))}${'☆'.repeat(5 - seenIn(c.no))}</small></button>`).join('')}</div><p class="pitch"></p>
+  <label>${tr('Ano’ng pangalan mo?', 'What’s your name?')}<input maxlength="14" value="${esc(typed ?? (saves.doc.name === 'Apo' ? '' : saves.doc.name))}" placeholder="Apo" autocomplete="off" autocapitalize="words"></label><button class="big new"></button></form></section></main>`
   $$('.langs button').forEach(b => b.onclick = () => { wake(); sfx('tap'); speak(b.dataset.l as Lang); title() })
-  const mark = () => { $$('.cases button').forEach(b => { const on = +b.dataset.n! === pick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }); $('.pitch').innerHTML = say(CASES[pick - 1].pitch) }
-  $$('.cases button').forEach(b => b.onclick = () => { wake(); sfx('tap'); pick = +b.dataset.n!; store(PICK, pick); mark() }); mark()
-  const c = document.querySelector<HTMLElement>('.cont'); if (c) c.onclick = () => { wake(); S = old!; void run() }
   let sure = false
-  $('form').onsubmit = async e => { e.preventDefault(); wake(); if (ok && old!.phase !== 'end' && !sure) { sure = true; $('.new').textContent = tr('Mabubura ang dati. Sigurado?', 'This erases your saved game. Sure?'); return } const k = CASES[pick - 1]; S = newState($<HTMLInputElement>('input').value, undefined, k.no, k.flags); save(); frame(); if (pace.k) await how(); void run() }
+  const mark = () => { $$('.cases button').forEach(b => { const on = +b.dataset.n! === pick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)) }); $('.pitch').innerHTML = say(CASES.find(c => c.no === pick)!.pitch)
+    // Every case keeps its own game in progress, so starting another one erases nothing.
+    old = saves.getRun(pick); sure = false; const c = $('.cont'), n = $('.new'); c.hidden = !old; n.classList.toggle('second', !!old); n.textContent = old ? tr(`Ulitin ang Kaso ${pick}`, `Restart Case ${pick}`) : tr('Buksan ang tindahan', 'Open the store')
+    if (old) c.innerHTML = `${tr('Ituloy', 'Continue')}<small>${tr(`Kaso ${pick}`, `Case ${pick}`)}, ${old.phase === 'end' ? tr('tingnan ang wakas', 'see the ending') : tr(caseOf(old).days[old.day - 1].name)}</small>` }
+  $$('.cases button').forEach(b => b.onclick = () => { wake(); sfx('tap'); pick = +b.dataset.n!; saves.doc.pick = pick; saves.persist(); mark() }); mark(); if (CASES.length > 4) $('.cases .on').scrollIntoView({ inline: 'center', block: 'nearest' })
+  $('.cont').onclick = () => { wake(); S = old!; void run() }
+  $('form').onsubmit = async e => { e.preventDefault(); wake(); if (old && old.phase !== 'end' && !sure) { sure = true; $('.new').textContent = tr(`Uulit ang Kaso ${pick} sa simula. Sigurado?`, `Case ${pick} starts over. Sure?`); return } const k = CASES.find(c => c.no === pick)!; S = newState($<HTMLInputElement>('input').value, undefined, k.no, k.flags); save(); frame(); if (pace.k) await how(); void run() }
 }
 
 /** Android's back button: closes what is open. Says whether the app may close. */

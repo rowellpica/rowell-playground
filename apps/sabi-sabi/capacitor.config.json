@@ -9,5 +9,10 @@
       "initialViewportFitValueHint": "cover",
       "style": "DARK"
     }
+  },
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "hostname": "localhost"
   }
 }

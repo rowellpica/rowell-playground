@@ -9,7 +9,7 @@ All the answers are in [docs/CASES.md](docs/CASES.md). A shorter guide to every 
 | Where | File |
 |---|---|
 | Desktop browser | `builds/sabi-sabi-store.html` (double click; one file, works offline) |
-| Android phone | `builds/sabi-sabi-store-1.3.0.apk` (copy to the phone and open; allow installing from this source) |
+| Android phone | `builds/sabi-sabi-store-1.4.0.apk` (copy to the phone and open; allow installing from this source) |
 
 ## Work on it
 
@@ -35,3 +35,24 @@ Written Filipino must use *ng* and *nang* correctly everywhere: it is a clue. Th
 - The game collects nothing and needs no internet.
 
 The Android build needs exactly Java 21. A private copy sits in `.jdk/` (not in git). On another computer, unpack a Temurin 21 JDK there, or set `JAVA_HOME_21`.
+
+## Updates must never erase progress
+
+`src/save.ts` keeps all progress in one record: a game in progress for every case, endings seen, settings and name. The phone app also keeps a second copy in its own files, and the newest good copy wins.
+
+**Add a new case**
+1. Write `src/story/case5.ts` and add it at the end of `CASES` in `src/story/cases.ts` with the next free number.
+2. Run `npm test`, then `npm run release`. That adds the new names to `test/released.json`.
+
+**Rules after a version is out**
+- Never reuse a case number. Never rename or remove a clue, connection, scene, ending or upgrade. The tests stop you. If you must rename one, add it to `RENAMED` in `src/save.ts`.
+- Changing dialogue is always safe. So is adding scenes.
+- To change the shape of the saved record, raise `FORMAT` and add a step to `STEPS`. Keep the old steps.
+- `test/saves/` holds real saves from old versions. Add one for each version you publish.
+
+**In the stores**
+- Keep the app ID `com.sabisabi.store` for ever, on both stores.
+- Keep the `server` part of `capacitor.config.json` as it is. It is the address the phone files progress under.
+- Google Play: use one upload key for ever and keep a safe copy.
+- An app installed from the test APK cannot be updated by the Play Store, because the keys differ. It has to be removed first, and that erases its progress.
+- Deleting the app erases progress, unless the phone restores it from its own backup.

@@ -6,13 +6,15 @@ export type UpId = 'bangko' | 'radyo' | 'fan' | 'icebox' | 'parol' | 'estante' |
 export interface State {
   v: 1
   /** missing in saves from before there was more than one case */
-  case?: 1 | 2 | 3 | 4
+  case?: number
   name: string
   seed: number
   day: number
   /** index of the next step in the day's queue */
   step: number
   phase: 'day' | 'night' | 'end'
+  /** who is still to come today, by name, in case an update changes the day's list */
+  todo?: string[]
   money: number
   clues: string[]
   insights: string[]

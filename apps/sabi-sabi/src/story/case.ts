@@ -11,7 +11,8 @@ export type EndingId = 'nang_buo' | 'totoo' | 'sagot' | 'mali' | 'sabi'
 export const ENDING_IDS: EndingId[] = ['nang_buo', 'totoo', 'sagot', 'mali', 'sabi']
 export type Line = [CharId | 'me' | '--', Expr, string]
 export interface Case {
-  no: 1 | 2 | 3 | 4; title: string; pitch: string; culprit: CharId
+  /** Never changes and is never reused: saved games point to it. */
+  no: number; title: string; pitch: string; culprit: CharId
   month: string; date: number; lastDay: string
   days: Day[]; scenes: Record<string, Scene>
   clues: Record<string, Clue>; insights: Record<string, Insight>

@@ -86,7 +86,7 @@ export const UPS: Record<UpId, { name: string; price: number; text: string }> = 
 
 // ---------- state ----------
 export const newDay = (): State['today'] => ({ sales: 0, tips: 0, utang: 0, bayad: 0, run: 0, tab: 0, miss: 0, perfect: 0, best: 0 })
-export function newState(name: string, seed = Math.floor(Math.random() * 1e9), no: 1 | 2 | 3 | 4 = 1, flags: string[] = []): State {
+export function newState(name: string, seed = Math.floor(Math.random() * 1e9), no = 1, flags: string[] = []): State {
   return {
     v: 1, case: no, name: name.trim().slice(0, 14) || 'Apo', seed, day: 1, step: 0, phase: 'day', money: 150, clues: [], insights: [], flags: [...flags], heart: {}, rumors: [], ups: [], utang: [], suspects: [], visited: '', ending: '',
     stats: { served: 0, perfect: 0, streak: 0, best: 0, asked: 0, shared: 0, utang: 0, tries: 0 },

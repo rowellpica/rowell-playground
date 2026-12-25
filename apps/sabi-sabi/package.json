@@ -1,12 +1,13 @@
 {
   "name": "sabi-sabi-store",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "release": "vitest run && RELEASE=1 vitest run test/save.test.ts",
     "play": "node tools/playthrough.mjs",
     "android": "bash tools/android.sh",
     "web": "npm run build -- --outDir dist-web && mkdir -p builds && cp dist-web/index.html builds/sabi-sabi-store.html"

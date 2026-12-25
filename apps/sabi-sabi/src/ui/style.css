@@ -171,3 +171,6 @@ header { position: absolute; z-index: 5; top: calc(10px + var(--st)); left: calc
 @media (max-aspect-ratio: 1/1), (max-height: 560px) { .panel:has(.oops) .shop, .panel:has(.coins) .shop { display: none } }
 @media (max-height: 720px) { .sum li { padding: 4px 0; font-size: 16.5px } .sum ul { margin: 4px 0 12px } .fame { padding: 7px 12px; margin-bottom: 12px; font-size: 14.5px } .sum h2 { font-size: 23px; margin-bottom: 2px } }
 @media (min-aspect-ratio: 1/1) and (max-height: 560px) { .sum .paper { width: min(100%, 760px); display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; align-items: center; padding: 12px 18px } .sum h2 { grid-column: 1/3 } .sum ul { grid-row: 2/5 } .sum .fine { margin: 0 0 6px } }
+.cases .going::after { content: '▶'; position: absolute; right: -8px; top: -11px; font-size: 9px; line-height: 1; background: #2f7fc1; color: #fff; border: 3px solid var(--ink); border-radius: 50%; padding: 4px 4px 4px 5px }
+.cases.many { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: max(82px, calc((100% - 34px) / 4.35)); overflow-x: auto; padding: 8px 4px 9px; scrollbar-width: thin }
+.cont[hidden] { display: none }
