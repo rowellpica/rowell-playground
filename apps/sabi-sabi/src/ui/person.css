@@ -1,0 +1,42 @@
+/* ---------- the cast: idle movement, talking, and one gesture for each mood ---------- */
+.person { overflow: visible; }
+.person .mouth-talk { visibility: hidden; }
+.talking .mouth-talk { animation: flap .19s steps(1) infinite; }
+.talking .mouth-still { animation: flap .19s steps(1) infinite reverse; }
+@keyframes flap { 0%, 49% { visibility: visible } 50%, 100% { visibility: hidden } }
+.headg { transform-origin: 200px 338px; animation: sway 3.8s ease-in-out infinite; }
+.bodyg { transform-origin: 200px 480px; animation: breathe 3.8s ease-in-out infinite; }
+.talking .headg { animation: nod .62s ease-in-out infinite; }
+@keyframes sway { 0%, 100% { transform: rotate(-1.6deg) } 50% { transform: rotate(1.6deg) translateY(-4px) } }
+@keyframes breathe { 0%, 100% { transform: scaleY(1) } 50% { transform: scaleY(1.018) } }
+@keyframes nod { 0%, 100% { transform: rotate(-2.2deg) translateY(0) } 50% { transform: rotate(2.2deg) translateY(-6px) } }
+.eye { transform-box: fill-box; transform-origin: 50% 55%; animation: blink 4.7s infinite; }
+.p-jepoy .eye, .p-lola .eye { animation-duration: 6.1s } .p-buknoy .eye, .p-lovely .eye { animation-duration: 3.4s }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1) } 96.5% { transform: scaleY(.08) } }
+.pupil { animation: glance 7s ease-in-out infinite; }
+@keyframes glance { 0%, 38%, 60%, 100% { transform: translateX(0) } 42%, 47% { transform: translateX(-4px) } 52%, 56% { transform: translateX(4px) } }
+.hand { transition: transform .32s cubic-bezier(.3, 1.6, .5, 1); transform-box: view-box; }
+.fan { transform-origin: 318px 450px; animation: fan .55s ease-in-out infinite alternate; }
+@keyframes fan { from { transform: rotate(-9deg) } to { transform: rotate(9deg) } }
+.tear { animation: tear 1.9s ease-in infinite; }
+@keyframes tear { 0% { transform: translateY(-4px); opacity: 0 } 25% { opacity: 1 } 100% { transform: translateY(34px); opacity: 0 } }
+
+/* happy: both hands wave and the whole body bounces */
+.ex-happy .hop { animation: bounce .55s cubic-bezier(.3, 0, .4, 1) 2; transform-origin: 200px 480px; }
+@keyframes bounce { 0%, 100% { transform: none } 18% { transform: scale(1.05, .93) } 50% { transform: translateY(-26px) scale(.97, 1.04) } }
+.ex-happy .hl { transform: translate(-22px, -112px) rotate(0); animation: wavel .42s ease-in-out infinite alternate; } .ex-happy .hr { transform: translate(22px, -112px); animation: waver .42s ease-in-out infinite alternate; }
+@keyframes wavel { from { transform: translate(-22px, -106px) } to { transform: translate(-30px, -122px) } }
+@keyframes waver { from { transform: translate(22px, -122px) } to { transform: translate(30px, -106px) } }
+/* sly: leans in and whispers behind one hand */
+.ex-sly .hop { transform: rotate(5deg) translate(8px, 0); transform-origin: 200px 480px; transition: transform .3s; } .ex-sly .hl { transform: translate(58px, -132px); }
+/* shock: jumps, hands on cheeks */
+.ex-shock .hop { animation: jolt .45s cubic-bezier(.2, 1.4, .4, 1); transform-origin: 200px 480px; } .ex-shock .hl { transform: translate(34px, -152px); } .ex-shock .hr { transform: translate(-34px, -152px); }
+@keyframes jolt { 0% { transform: none } 35% { transform: translateY(-34px) scale(.95, 1.07) } 70% { transform: scale(1.04, .95) } 100% { transform: none } }
+/* angry: trembles, fists together */
+.ex-angry .hop { animation: tremble .09s linear 6; } .ex-angry .hl { transform: translate(24px, -34px) } .ex-angry .hr { transform: translate(-24px, -34px) }
+@keyframes tremble { 0%, 100% { transform: translateX(-3px) } 50% { transform: translateX(3px) } }
+/* sad and worried: hands held together */
+.ex-sad .headg { animation: droop 3.6s ease-in-out infinite; } @keyframes droop { 0%, 100% { transform: rotate(3deg) translateY(9px) } 50% { transform: rotate(4.5deg) translateY(13px) } }
+.ex-sad .hl, .ex-worried .hl { transform: translate(92px, -16px) } .ex-sad .hr, .ex-worried .hr { transform: translate(-92px, -16px) } .ex-worried .hl { animation: fret .5s ease-in-out infinite alternate; }
+@keyframes fret { from { transform: translate(92px, -13px) } to { transform: translate(92px, -21px) } }
+@media (prefers-reduced-motion: reduce) { .person *, .flag, .street * { animation-duration: 0s !important; animation-iteration-count: 1 !important } }

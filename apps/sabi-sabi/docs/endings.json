@@ -1,0 +1,116 @@
+{
+ "rules": [
+  [
+   "1. They confess",
+   "Visit the culprit with at least three key connections, then ask them to tell everyone themselves.",
+   "Happy"
+  ],
+  [
+   "2. You tell the truth",
+   "Name the right person, with enough proof.",
+   "Bittersweet"
+  ],
+  [
+   "3. You keep the secret",
+   "Promise the culprit you’ll stay quiet, then name nobody.",
+   "Bittersweet"
+  ],
+  [
+   "4. You blame the wrong person",
+   "Name anyone else.",
+   "Sad"
+  ],
+  [
+   "5. No proof",
+   "Say you don’t know, or name the right person without enough proof.",
+   "Sad"
+  ]
+ ],
+ "how": {
+  "nang_buo": "Visit {c} the night before {lead} with at least three key connections. Choose the answer where they do the talking.",
+  "totoo": "Name {c} when the street asks, with enough proof.",
+  "sagot": "Visit {c} and promise to keep the secret. When the street asks, don’t name anyone.",
+  "mali": "Name anyone except {c}.",
+  "sabi": "Say you don’t know, or name {c} without enough proof."
+ },
+ "cases": {
+  "1": {
+   "event": "the fiesta",
+   "setup": "The ₱48,500 fiesta fund is missing from a biscuit tin, and everyone blames your Lola. You have seven days.",
+   "truth": "He spent the fund on his late wife’s hospital bills and was too ashamed to say so. There was never any money in the tin Lola was given."
+  },
+  "2": {
+   "event": "the parade",
+   "setup": "The fiesta gown vanishes from a locked shop, and everyone blames Lovely. You have five days.",
+   "truth": "She was meant to be Fiesta Queen in 1978, until a rumor took it from her. She wore the gown for five minutes, tore it, and was too ashamed to return it."
+  },
+  "3": {
+   "event": "the hearing",
+   "setup": "The store cat is missing, and Mang Tonyo has just started selling siopao, or steamed buns. You have five days.",
+   "truth": "He hit Muning with the patrol car in the rain, took her to the vet, and hid her at home to protect his “zero accidents” promise. She’s alive, with four kittens."
+  },
+  "4": {
+   "event": "the dance",
+   "setup": "It’s Valentine’s week. Someone dug up the box you buried at age eight, and unsigned letters keep arriving. Everyone blames Tala, your childhood friend. You have five days.",
+   "truth": "She’s Yumi, the friend who left twelve years ago when people called her father a thief. The box held the receipt that clears him. You buried it yourself, thinking it was treasure."
+  }
+ },
+ "ends": {
+  "1-nang_buo": "Sir Nestor stands up and tells everyone. The neighbors chip in, the fiesta goes on, and he promises to pay it all back and teach for free.",
+  "1-totoo": "You name him and prove it. Lola is cleared, but Sir goes home alone and his house is put up for sale. An exact payment still arrives every month.",
+  "1-sagot": "You and Lola offer to pay the fund back without saying who took it. Someone starts sweeping the front of the store before sunrise.",
+  "1-mali": "The person you blamed is hurt by it, in a different way for each neighbor. A month later a letter in red ink says you were wrong.",
+  "1-sabi": "Lola takes the blame to protect you, and sells the fridge and shelves to pay.",
+  "2-nang_buo": "Aling Bebang brings the gown and tells her own story. Kapitan's niece hands her the crown, and she finally walks as Queen, 47 years late.",
+  "2-totoo": "You name her and prove it. The parade goes on, but her place at the corner stays empty.",
+  "2-sagot": "You say only that the gown came back and the person is sorry. The parade goes on, and Aling Marivic invites Lovely to sell beside her.",
+  "2-mali": "The person you blamed is hurt by it. A week later, a note on a coffee sachet says you were wrong. The gown comes back with it, unless it was already home.",
+  "2-sabi": "The parade goes on with no Queen.",
+  "3-nang_buo": "Kapitan confesses into his own microphone and brings home Muning and four kittens. He changes his poster to \"1 accident. I'm sorry.\" The siopao sells out.",
+  "3-totoo": "You name him and prove it. Muning comes home. Kapitan takes down his posters and doesn't run in the election.",
+  "3-sagot": "You say Muning simply came back. The cart is saved, but nobody apologizes to Mang Tonyo, who seems to have guessed.",
+  "3-mali": "The person you blamed is hurt by it. A week later a sign arrives that you were wrong. If Muning wasn't home yet, she and the kittens arrive with it.",
+  "3-sabi": "The street votes and the cart is shut down. Muning is still missing, unless you had already arranged for her to come home.",
+  "4-nang_buo": "Mira tells everyone herself, with you and Tala beside her. The receipt proves her father never stole. The street apologizes to him, Tala gets her scholarship, and you dance with whoever got your garland.",
+  "4-totoo": "You name her and prove it. Tala is saved and Mira's father is cleared, but it wasn't your secret to tell. By morning the family has packed and gone.",
+  "4-sagot": "You clear Tala with Jepoy's photo and won't say who dug the hole. You still get your dance, but Mira's father still hears people call him a thief.",
+  "4-mali": "The person you blamed is hurt by it, and Tala loses her scholarship. A week later Mira's house is empty, with a yellow thread left at your window.",
+  "4-sabi": "Kapitan can't sign, so Tala loses the scholarship. She turns off the lights she hung for the dance, and nobody dances."
+ },
+ "garland": {
+  "lead": "On Friday morning, Lola gives you one sampaguita garland. You choose who gets it, separately from solving the case. The game asks if you’re a man or a woman when Case 4 starts, and the four friends change to match.",
+  "rows": [
+   [
+    "Tala",
+    "Teo",
+    "Your childhood friend, who’s being blamed",
+    "“I’ve been warming up for twelve years.” You both dance badly, in exactly the same way."
+   ],
+   [
+    "Bea",
+    "Ben",
+    "The class genius, who wrote you eleven pages",
+    "There was only a four percent chance you’d choose them. “Being wrong is wonderful.”"
+   ],
+   [
+    "Dani",
+    "Dan",
+    "The volleyball captain, who can’t dance either",
+    "They jump at you, and for once you catch something."
+   ],
+   [
+    "Mira",
+    "Miro",
+    "Your new crush, who isn’t new here",
+    "“I’m new here. Teach me how to dance.” In Three Bracelets, they also stop looking at the road out."
+   ]
+  ],
+  "notes": [
+   "<b>You get a dance</b> only in Three Bracelets and Another Last Name.",
+   "<b>They say yes</b> if they trust you: three hearts or more. Everyone starts with two, so be kind to them at least once. Otherwise, they want to take it slow, but you still dance.",
+   "<b>You can give it to Lola instead.</b> She was a cha-cha champion.",
+   "<b>In A Truck in the Morning,</b> choosing Mira means you never get to give it.",
+   "<b>In The Wrong Name,</b> blaming the person you chose leaves the garland in your pocket."
+  ]
+ }
+}

@@ -1,0 +1,13 @@
+{
+  "appId": "com.sabisabi.store",
+  "appName": "Sabi-Sabi Store",
+  "webDir": "dist",
+  "backgroundColor": "#0a403c",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    }
+  }
+}

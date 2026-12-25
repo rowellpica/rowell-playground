@@ -1,0 +1,33 @@
+{
+  "name": "sabi-sabi-store",
+  "private": true,
+  "version": "1.3.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "play": "node tools/playthrough.mjs",
+    "android": "bash tools/android.sh",
+    "web": "npm run build -- --outDir dist-web && mkdir -p builds && cp dist-web/index.html builds/sabi-sabi-store.html"
+  },
+  "dependencies": {
+    "@capacitor/app": "8.1.3",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/filesystem": "8.1.7",
+    "@capacitor/share": "8.0.4",
+    "@fontsource-variable/grandstander": "^5.3.1",
+    "@fontsource/kalam": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource/shrikhand": "^5.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/cli": "8.7.2",
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

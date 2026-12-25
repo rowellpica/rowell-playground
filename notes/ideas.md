@@ -1,6 +1,11 @@
 # Ideas
 
-Started 2026-12-24. Rankings are judgement; demand and competitors have not been researched yet.
+Started 2026-12-24. Rankings are judgement.
+
+Fuller list (66 ideas, rivals, costs, 90-day plan), updated 2026-12-24 after a deeper check: https://claude.ai/artifact/32EXJsBk7Y5h4hhFUPmrX1
+Offline copy: `service-ideas.pdf` in this folder (the user's browser had trouble with the link).
+**Chosen on 2026-12-24 and first version built in `apps/sabi-sabi`:** a tsismis (gossip mystery) game set in a sari-sari store, web test first, then Android. Plain store games are filling up: Sari-Sari Tycoon, Sari-Sari Days, Sari Story on Google Play and Suki! on itch.io. Closest rival: Narinig Mo Ba? on itch.io (do not copy it). Backups: savings pet, daily PVL/UAAP volleyball puzzle. Next: show it to real players before publishing.
+Event pages, listed first below, were dropped: at least 11 local sites already sell them, some from P100 to P399.
 
 ## What makes an idea fit
 
@@ -20,7 +25,7 @@ Started 2026-12-24. Rankings are judgement; demand and competitors have not been
 | 5 | Cosmetics or rewarded ads in Cozi Hunt | Players | Small purchases | Built-in audience if it grows | Needs many players; the store listing promises "No ads. Nothing to buy." |
 | 6 | Sponsored places in Lakad Maynila | Schools, shops, tourism offices | Per deal | Unusual | Selling deals is not passive |
 
-## Recommendation
+## Recommendation (old, replaced by the suggestion at the top)
 
 Build 1. Try 2 on the side.
 
