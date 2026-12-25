@@ -205,12 +205,12 @@ function notebook(tab = 'clue') {
 }
 
 function settings() {
-  const el = sheet('small', `<h2>${tr('Pahinga muna', 'Take a break')}</h2><div class="set"><button data-k="lang">${tr('Wika', 'Language')} <b>${tr('Filipino', 'English')}</b></button><button data-k="sound">${tr('Tunog', 'Sound')} <b></b></button><button data-k="music">${tr('Musika', 'Music')} <b></b></button><button data-k="speed">${tr('Bilis ng usapan', 'Talking speed')} <b></b></button><button data-k="how">${tr('Paano maglaro', 'How to play')}</button><button data-k="home">${tr('Bumalik sa simula', 'Back to the title')}</button></div><p class="fine">${tr('Kusang nagse-save ang laro sa bawat bagong namimili.', 'The game saves itself with every new customer.')}</p>`, true)
+  const el = sheet('small', `<h2>${tr('Pahinga muna', 'Take a break')}</h2><div class="set"><button data-k="lang">${tr('Wika', 'Language')} <b>${tr('Filipino', 'English')}</b></button><button data-k="sound">${tr('Tunog', 'Sound')} <b></b></button><button data-k="music">${tr('Musika', 'Music')} <b></b></button><button data-k="speed">${tr('Bilis ng usapan', 'Talking speed')} <b></b></button><button data-k="how">${tr('Paano maglaro', 'How to play')}</button><button data-k="privacy">${tr('Patakaran sa privacy', 'Privacy policy')}</button><button data-k="home">${tr('Bumalik sa simula', 'Back to the title')}</button></div><p class="fine">${tr('Kusang nagse-save ang laro sa bawat bagong namimili.', 'The game saves itself with every new customer.')}</p>`, true)
   const draw = () => { $('[data-k=sound] b', el).textContent = vol.sound ? tr('Bukas', 'On') : tr('Patay', 'Off'); $('[data-k=music] b', el).textContent = vol.music ? tr('Bukas', 'On') : tr('Patay', 'Off'); $('[data-k=speed] b', el).textContent = { 0: tr('Agad', 'Instant'), 1: 'Normal', 2: tr('Mabilis', 'Fast') }[opts.speed]!; keep(); apply() }
   $$('button[data-k]', el).forEach(b => b.onclick = () => {
     const k = b.dataset.k!; if (k === 'lang') { sfx('tap'); el.remove(); speak(lang.now === 'en' ? 'fil' : 'en'); return settings() }
     if (k === 'sound' || k === 'music') vol[k] = !vol[k]; if (k === 'speed') opts.speed = (opts.speed + 1) % 3
-    if (k === 'how') return void how(); if (k === 'home') { el.remove(); location.reload(); return } draw(); sfx('tap')
+    if (k === 'how') return void how(); if (k === 'privacy') return void privacy(); if (k === 'home') { el.remove(); location.reload(); return } draw(); sfx('tap')
   }); draw()
 }
 const how = () => go(sheet('small how', `<h2>${tr('Paano maglaro', 'How to play')}</h2>
@@ -219,6 +219,13 @@ const how = () => go(sheet('small how', `<h2>${tr('Paano maglaro', 'How to play'
   <li>${tr('<b>Mag-usisa.</b> Limitado ang tanong sa bawat tao, kaya piliin. Laging itanong: nakita ba nila, o sinabi lang?', '<b>Ask.</b> You only get a few questions per person, so choose well. Always wonder: did they see it, or is it <i>sabi-sabi</i>, just hearsay?')}</li>
   <li>${tr('<b>Mag-ingat sa tsismis.</b> Puwede mong ikuwento ang nalaman mo. May matutuwa. May masasaktan.', '<b>Be careful with gossip.</b> You can pass on what you learn. Someone will love it. Someone will get hurt.')}</li>
   <li>${tr('<b>Pagdugtungin.</b> Tuwing gabi, pumili ng dalawang bakas na magkaugnay para may mapagtanto ka.', '<b>Connect.</b> Each night, pick two clues that belong together to work something out.')}</li></ol><button class="big go">${tr('Sige', 'Got it')}</button>`))
+
+/** Google Play wants this inside the app too. Keep it the same as games.pinoydev.net/sabi-sabi/privacy (../games-site). */
+const privacy = () => go(sheet('small how', `<h2>${tr('Patakaran sa privacy', 'Privacy policy')}</h2>
+  <p>${tr('Walang kinokolekta at walang ipinapadalang impormasyon tungkol sa iyo ang Sabi-Sabi Store.', 'Sabi-Sabi Store does not collect or send any information about you.')}</p>
+  <p>${tr('Ang pangalang inilagay mo, ang mga setting at ang laro mo ay nasa telepono mo lang. Maaaring isama ng telepono ang mga iyon sa sarili nitong backup.', 'The name you type, your settings and your saved games stay on your device. Your phone may include them in its own backup.')}</p>
+  <p>${tr('Walang ads, walang account at walang pagsubaybay. Kung ishe-share mo ang resulta mo, ikaw ang pipili kung saan ito mapupunta.', 'There are no ads, no accounts and no tracking. If you share your result, you choose where it goes.')}</p>
+  <p>${tr('Para mabura ang lahat, tanggalin ang app. May tanong? Sumulat sa support@pinoydev.net. Ang buong patakaran: games.pinoydev.net/sabi-sabi/privacy', 'To delete everything, remove the app. Questions? Write to support@pinoydev.net. The full policy: games.pinoydev.net/sabi-sabi/privacy')}</p><button class="big go">${tr('Sige', 'Got it')}</button>`))
 
 // ---------- night ----------
 async function summary() {

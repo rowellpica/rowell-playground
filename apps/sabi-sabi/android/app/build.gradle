@@ -16,10 +16,17 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        // Your own upload key for Google Play, made once by: npm run key. It lives outside this folder.
+        if (System.getenv("PLAY_KEY")) play {
+            def k = new Properties(); file(System.getenv("PLAY_KEY")).withInputStream { k.load(it) }
+            storeFile file(k.storeFile); storePassword k.password; keyAlias k.alias; keyPassword k.password
+        }
+    }
     buildTypes {
         release {
-            // Signed with the test key, good for installing directly. Google Play needs your own upload key.
-            signingConfig signingConfigs.debug
+            // The APK uses the test key, good for installing directly. The Google Play file (npm run playstore) uses your upload key.
+            signingConfig System.getenv("PLAY_KEY") ? signingConfigs.play : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -9,4 +9,4 @@ Finding, testing and running a small service that earns with little weekly work.
 | `apps/` | One folder per app |
 | `automation/` | Scripts for repeated work |
 
-Status (2026-12-25): PinoyDev is live and set aside for now. The chosen product is **Sabi-Sabi Store**, a tsismis mystery game in `apps/sabi-sabi` (desktop browser and Android). Four cases (v1.4.0) in English (default) and Filipino built, not published. Answers and endings: `apps/sabi-sabi/docs/CASES.md`.
+Status (2026-12-25): PinoyDev is live and set aside for now. The chosen product is **Sabi-Sabi Store**, a tsismis mystery game in `apps/sabi-sabi` (desktop browser and Android). Four cases (v1.4.1) in English (default) and Filipino built, not published. Answers and endings: `apps/sabi-sabi/docs/CASES.md`. Its privacy and support pages are live at games.pinoydev.net (`apps/games-site`).

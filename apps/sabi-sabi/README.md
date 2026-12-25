@@ -9,7 +9,7 @@ All the answers are in [docs/CASES.md](docs/CASES.md). A shorter guide to every 
 | Where | File |
 |---|---|
 | Desktop browser | `builds/sabi-sabi-store.html` (double click; one file, works offline) |
-| Android phone | `builds/sabi-sabi-store-1.4.0.apk` (copy to the phone and open; allow installing from this source) |
+| Android phone | `builds/sabi-sabi-store-1.4.1.apk` (copy to the phone and open; allow installing from this source) |
 
 ## Work on it
 
@@ -28,11 +28,19 @@ npm run android              # the APK (Android Studio must be installed)
 
 Written Filipino must use *ng* and *nang* correctly everywhere: it is a clue. The only wrong ones are deliberate (Lola's sign, the tarpaulin, Jepoy's post, the player's list).
 
-## Before Google Play
+## Google Play
 
-- The app id is `com.sabisabi.store`. It can never change after the first upload, so decide on it first.
-- The APK is signed with this Mac's test key. The Play Store needs an `.aab` signed with your own upload key, kept somewhere safe.
-- The game collects nothing and needs no internet.
+The simple step by step guide is `docs/PLAYSTORE.pdf` (made by `tools/playstore-pdf.mjs`).
+
+```
+npm run key          # once: makes your upload key in ~/.config/sabi-sabi, outside this folder. Back it up
+npm run playstore    # tests, then builds the signed .aab to upload
+```
+
+- `store/` has the store words, icon, banner and screenshots (`tools/store-art.mjs`). The privacy and support pages are in `../games-site`, live at games.pinoydev.net.
+- The app id is `com.sabisabi.store`. It can never change after the first upload.
+- The APK from `npm run android` uses this Mac's test key and is only for trying the game.
+- The game collects nothing and needs no internet. If that changes, change the privacy page, the privacy text in the game (`src/ui/game.ts`) and the answers in Play Console.
 
 The Android build needs exactly Java 21. A private copy sits in `.jdk/` (not in git). On another computer, unpack a Temurin 21 JDK there, or set `JAVA_HOME_21`.
 
