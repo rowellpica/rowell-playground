@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fare checks</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<header class="band">
+  <h1>Fare checks</h1>
+  <p id="state" role="status">Loading</p>
+  <dl id="facts"></dl>
+</header>
+<div id="alerts" class="band" role="alert" hidden></div>
+<main class="band">
+  <section>
+    <h2>Check now</h2>
+    <p class="note">Updates the website when it finishes. Repeating a check within an hour is free, but returns the same fares.</p>
+    <form id="form">
+      <div id="places"></div>
+      <button id="go" disabled>Check fares</button>
+      <p id="msg" role="alert"></p>
+    </form>
+    <h2 class="next">API keys</h2>
+    <p class="note">Saved on the server. Only the last four characters are shown.</p>
+    <div id="keys"></div>
+  </section>
+  <section>
+    <h2>Past checks</h2>
+    <p class="note">Scheduled every day around 5:30 AM. Times are Manila time.</p>
+    <ol id="runs"></ol>
+  </section>
+</main>
+<footer class="band"><p><a href="/">See the website</a></p></footer>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

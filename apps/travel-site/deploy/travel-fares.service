@@ -1,0 +1,19 @@
+[Unit]
+Description=Check fares for travel.pinoydev.net
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/var/lib/travel/keys.json
+
+[Service]
+Type=oneshot
+User=travel
+Environment=FARES_FILE=/var/lib/travel/fares.json RUN_BY=schedule
+ExecStart=/usr/bin/python3 -I /opt/travel/fares.py
+StateDirectory=travel
+StateDirectoryMode=0755
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes

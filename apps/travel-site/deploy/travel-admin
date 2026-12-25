@@ -1,0 +1,10 @@
+#!/bin/bash
+# Sets the password for https://travel.pinoydev.net/admin. Only a scrambled form is stored.
+set -euo pipefail
+read -rsp 'New admin password (12 characters or more): ' P; echo; read -rsp 'Again: ' Q; echo
+[ "$P" = "$Q" ] || { echo 'They do not match. Nothing changed.'; exit 1; }
+[ ${#P} -ge 12 ] || { echo 'Too short. Nothing changed.'; exit 1; }
+H=$(printf '%s\n' "$P" | openssl passwd -6 -stdin)
+[[ $H == '$6$'* ]] || { echo 'Something went wrong. Nothing changed.'; exit 1; }
+printf 'admin:%s\n' "$H" | sudo install -m 640 -o root -g www-data /dev/stdin /etc/nginx/travel.htpasswd
+echo 'Done. Open https://travel.pinoydev.net/admin and log in as: admin'

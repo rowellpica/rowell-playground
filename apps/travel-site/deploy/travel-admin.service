@@ -1,0 +1,23 @@
+[Unit]
+Description=Private page for travel.pinoydev.net
+After=network.target
+
+[Service]
+User=travel
+Environment=FARES_FILE=/var/lib/travel/fares.json PORT=8091
+ExecStart=/usr/bin/python3 -I /opt/travel/admin/server.py
+Restart=on-failure
+# A check that was started from the page may finish when the page restarts.
+KillMode=process
+StateDirectory=travel
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target

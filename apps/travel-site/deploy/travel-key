@@ -1,0 +1,10 @@
+#!/bin/bash
+# Tests and saves the SerpApi key where only the fare checker can read it, then checks fares once.
+set -euo pipefail
+read -rsp 'SerpApi key (it will not show): ' K; echo
+[[ $K =~ ^[A-Za-z0-9]{20,}$ ]] || { echo 'That does not look like a SerpApi key. Nothing changed.'; exit 1; }
+printf '%s\n' "$K" | sudo -u travel env FARES_FILE=/var/lib/travel/fares.json python3 -I /opt/travel/fares.py --set-key
+echo 'Saved. Checking fares, this can take a few minutes.'
+S=$(date '+%F %T')
+sudo systemctl start travel-fares.service && echo 'Done. See https://travel.pinoydev.net' || echo 'Some checks failed. Details:'
+sudo journalctl -u travel-fares.service --since "$S" --no-pager -o cat

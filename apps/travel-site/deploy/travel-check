@@ -1,0 +1,5 @@
+#!/bin/bash
+# Checks fares now and updates the site. Examples: travel-check osaka | travel-check --all | travel-check --show
+exec sudo systemd-run --quiet --pipe --wait --collect -p User=travel \
+  -p ProtectSystem=strict -p ReadWritePaths=/var/lib/travel -p ProtectHome=yes -p PrivateTmp=yes -p NoNewPrivileges=yes \
+  -E FARES_FILE=/var/lib/travel/fares.json /usr/bin/python3 -I /opt/travel/fares.py "$@"
