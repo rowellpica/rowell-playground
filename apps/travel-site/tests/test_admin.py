@@ -97,7 +97,7 @@ class Admin(unittest.TestCase):
         (self.dir / "keys.json").write_text('{"ignav": "k"}')
         self.assertEqual(self.call("/admin/api/source", {"source": "ignav"}, {})[0], 403)
         self.assertEqual(self.call("/admin/api/source", {"source": "ignav"})[0], 200)
-        s = self.call("/admin/api/status")[1]; self.assertEqual((s["source"], s["nextCost"]), ("ignav", 21))
+        s = self.call("/admin/api/status")[1]; self.assertEqual((s["source"], s["nextCost"]), ("ignav", 41))
         self.assertEqual(self.call("/admin/api/left")[1]["sources"][0]["left"], 1000)
 
     def test_visits(self):

@@ -61,8 +61,8 @@ class Fares(unittest.TestCase):
             return {"dates": [{"departure_date": str(d), "return_date": str(d + dt.timedelta(body["stay_days"])), "price": {"amount": 15000.0, "currency": "PHP"}} for d in days] + [{"departure_date": str(a), "return_date": str(a), "price": None}]}
         with mock.patch.object(fares, "ignav", ignav):
             get = fake(); self.assertEqual(self.run_main(get, "osaka"), 0)
-        o = self.saved()["osaka"]; self.assertEqual((len(o["trips"]), o["source"], o["flight"]["airlines"]), (86, "ignav", ["Jetstar Japan"]))
-        self.assertEqual((len(asked), get.calls), (5, []))
+        o = self.saved()["osaka"]; self.assertEqual((len(o["trips"]), o["source"], o["flight"]["airlines"]), (198, "ignav", ["Jetstar Japan"]))
+        self.assertEqual((len(asked), get.calls), (9, []))
         with mock.patch.object(fares, "ignav", lambda p, b: ignav(p, b, ["NRT"])):
             self.assertEqual(self.run_main(fake(), "osaka", "tokyo"), 0)
         self.assertEqual((self.saved()["osaka"]["source"], self.saved()["tokyo"]["source"]), ("ignav", "serpapi"))
@@ -73,7 +73,7 @@ class Fares(unittest.TestCase):
         self.assertEqual(self.saved()["osaka"]["source"], "serpapi")
 
     def test_window(self):
-        self.assertEqual([str(d) for d in fares.window(dt.date(2026, 12, 26))], ["2027-02-06", "2027-03-20"])
+        self.assertEqual([str(d) for d in fares.window(dt.date(2026, 12, 26))], ["2027-02-06", "2027-05-15"])
 
     def test_first_run_fills_everything_then_alternates_stays(self):
         get = fake(); self.assertEqual(self.run_main(get), 0)
@@ -84,11 +84,11 @@ class Fares(unittest.TestCase):
             self.assertEqual(len(get.calls), 2 + 5)      # the airline is not looked up again for the same trip
             for s, p in self.saved().items():
                 other = str(7 - nights)
-                self.assertEqual(len(p["trips"]), 86); self.assertEqual(p["checkedFor"][other], before[s]["checkedFor"][other])
+                self.assertEqual(len(p["trips"]), 198); self.assertEqual(p["checkedFor"][other], before[s]["checkedFor"][other])
 
     def test_trips(self):
         self.run_main(fake(), "osaka"); o = self.saved()["osaka"]
-        self.assertEqual(len(o["trips"]), 86)       # 43 days, 3 and 4 nights; junk rows dropped
+        self.assertEqual(len(o["trips"]), 198)      # 99 days, 3 and 4 nights; junk rows dropped
         self.assertEqual(o["flight"]["stops"], 1); self.assertEqual(o["flight"]["price"], 15000)
         self.assertEqual(len(o["history"]), 1)
 

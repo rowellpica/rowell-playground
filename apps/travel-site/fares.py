@@ -2,9 +2,9 @@
 """Finds cheap round trips from Manila and saves them for the website.
 
     export SERPAPI_KEY=...          # free key from serpapi.com
-    python3 fares.py                # the daily check: all destinations, one length of stay (up to 6 searches)
+    python3 fares.py                # the daily check: all destinations, one length of stay (up to 6 searches with SerpApi, 41 with Ignav)
     python3 fares.py osaka tokyo    # only these, all lengths of stay
-    python3 fares.py --all          # everything (up to 11 searches)
+    python3 fares.py --all          # everything (up to 11 with SerpApi, 41 with Ignav)
     python3 fares.py --show         # print saved fares, no searches used
 
 Prices come from Ignav or from Google Flights (through SerpApi), whichever is chosen on the admin page. Python 3.9+, nothing to install.
@@ -22,7 +22,7 @@ PLACES = {
 }
 MAIN = "osaka"          # the only one whose airline is looked up
 NIGHTS = (3, 4)
-WEEKS = (6, 12)
+WEEKS = (6, 20)
 KEEP_SEARCHES = 5       # stop before the monthly allowance is fully used
 MANILA = dt.timezone(dt.timedelta(hours=8))
 IGNAV_LIMIT = 1000      # free once per account; raise it after moving to a paid Ignav plan
@@ -161,7 +161,7 @@ def ignav_flight(airport, trip):
 
 
 # name: (label, fares by date, airline of one trip, requests for one length of stay)
-SOURCES = {"ignav": ("Ignav", ignav_calendar, ignav_flight, 2), "serpapi": ("SerpApi", calendar, flight, 1)}
+SOURCES = {"ignav": ("Ignav", ignav_calendar, ignav_flight, ((WEEKS[1] - WEEKS[0]) * 7 + 31) // 31), "serpapi": ("SerpApi", calendar, flight, 1)}
 
 
 def choose(name):

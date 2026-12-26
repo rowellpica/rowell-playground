@@ -1,6 +1,6 @@
 # travel.pinoydev.net
 
-Cheap 3 and 4 night round trips from Manila, leaving 6 to 12 weeks from today. `fares.py` collects fares from Ignav or Google Flights (through SerpApi); `site/` shows them.
+Cheap 3 and 4 night round trips from Manila, leaving 6 to 20 weeks from today. `fares.py` collects fares from Ignav or Google Flights (through SerpApi); `site/` shows them.
 
 | To do this | Run |
 |---|---|
@@ -15,7 +15,7 @@ Cheap 3 and 4 night round trips from Manila, leaving 6 to 12 weeks from today. `
 
 - Destinations, nights and weeks are at the top of `fares.py`.
 - The server checks every destination daily around 5:30 Manila time, with the source chosen on `/admin`; if it fails or runs out, the other takes over.
-  - **Ignav**: both stays daily, up to 21 requests a day. 1,000 are free, once. The script counts them itself (`usage.json`) and stops at `IGNAV_LIMIT` in `fares.py`; raise that after moving to a paid plan ($2 per 1,000, about $1.30 a month).
+  - **Ignav**: both stays daily, up to 41 requests a day (one covers 31 departure days, so a longer range costs more). 1,000 are free, once. The script counts them itself (`usage.json`) and stops at `IGNAV_LIMIT` in `fares.py`; raise that after moving to a paid plan ($2 per 1,000, about $2.50 a month).
   - **SerpApi**: 3 nights one day and 4 the next, up to 6 searches a day, at most 186 a month of 250 free.
   - Compared on 2026-12-26: 422 of 430 trips within 1% of each other. Both include travel agency fares, which can be lower than the airline's own price.
 - "3 nights" means Wednesday to Saturday. "Usual fare" on the site is the middle (median) fare for the same destination and stay in the current window.
