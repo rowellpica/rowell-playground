@@ -25,9 +25,18 @@ def fake(left=250, broken=()):
     return get
 
 
+class Clock(dt.datetime):
+    tick = 0
+
+    @classmethod
+    def now(cls, tz=None):
+        Clock.tick += 1
+        return dt.datetime(2026, 12, 26, 5, tzinfo=tz) + dt.timedelta(minutes=Clock.tick)
+
+
 class Fares(unittest.TestCase):
     def run_main(self, get, *args):
-        with mock.patch.object(fares, "get", get), mock.patch.object(sys, "argv", ["fares.py", *args]), \
+        with mock.patch.object(fares, "get", get), mock.patch.object(fares.dt, "datetime", Clock), mock.patch.object(sys, "argv", ["fares.py", *args]), \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             return fares.main()
 
@@ -39,13 +48,43 @@ class Fares(unittest.TestCase):
     def saved(self):
         return json.loads(fares.OUT.read_text())["places"]
 
+    def test_ignav_with_serpapi_as_backup(self):
+        fares.save({"ignav": "k"}, fares.OUT.parent / "keys.json"); fares.choose("ignav"); asked = []
+
+        def ignav(path, body, broken=()):
+            asked.append(path)
+            if body["destination"] in broken: raise fares.Failed("Ignav is down")
+            if path == "round-trip":
+                return {"itineraries": [{"price": {"amount": 15000.0, "currency": "PHP"}, "outbound": {"duration_minutes": 230, "segments": [{"marketing_carrier_name": "Jetstar Japan"}]}}]}
+            a, b = body["departure_date_range"]["start"], body["departure_date_range"]["end"]; self.assertLess((b - a).days, 31)
+            days = [a + dt.timedelta(i) for i in range((b - a).days + 1)]
+            return {"dates": [{"departure_date": str(d), "return_date": str(d + dt.timedelta(body["stay_days"])), "price": {"amount": 15000.0, "currency": "PHP"}} for d in days] + [{"departure_date": str(a), "return_date": str(a), "price": None}]}
+        with mock.patch.object(fares, "ignav", ignav):
+            get = fake(); self.assertEqual(self.run_main(get, "osaka"), 0)
+        o = self.saved()["osaka"]; self.assertEqual((len(o["trips"]), o["source"], o["flight"]["airlines"]), (86, "ignav", ["Jetstar Japan"]))
+        self.assertEqual((len(asked), get.calls), (5, []))
+        with mock.patch.object(fares, "ignav", lambda p, b: ignav(p, b, ["NRT"])):
+            self.assertEqual(self.run_main(fake(), "osaka", "tokyo"), 0)
+        self.assertEqual((self.saved()["osaka"]["source"], self.saved()["tokyo"]["source"]), ("ignav", "serpapi"))
+        self.assertIn("Ignav is down", fares.runs()[-1]["backup"])
+        fares.save({"ignav": 1000}, fares.OUT.parent / "usage.json")      # free requests used up
+        with mock.patch.object(fares, "ignav", side_effect=AssertionError("must not ask")):
+            self.assertEqual(self.run_main(fake(), "osaka"), 0)
+        self.assertEqual(self.saved()["osaka"]["source"], "serpapi")
+
     def test_window(self):
         self.assertEqual([str(d) for d in fares.window(dt.date(2026, 12, 26))], ["2027-02-06", "2027-03-20"])
 
-    def test_first_run_fills_everything_then_rotates(self):
+    def test_first_run_fills_everything_then_alternates_stays(self):
         get = fake(); self.assertEqual(self.run_main(get), 0)
-        self.assertEqual(len(get.calls), 2 + 9); self.assertEqual(set(self.saved()), set(fares.PLACES))
-        get = fake(); self.run_main(get); self.assertEqual(len(get.calls), 2 + 5)
+        self.assertEqual(len(get.calls), 2 + 11); self.assertEqual(set(self.saved()), set(fares.PLACES))
+        for nights in (3, 4, 3):
+            before = self.saved(); get = fake(); self.run_main(get)
+            self.assertEqual([p["round_trip_days"] for _, p in get.calls if "round_trip_days" in p], [nights] * 5)
+            self.assertEqual(len(get.calls), 2 + 5)      # the airline is not looked up again for the same trip
+            for s, p in self.saved().items():
+                other = str(7 - nights)
+                self.assertEqual(len(p["trips"]), 86); self.assertEqual(p["checkedFor"][other], before[s]["checkedFor"][other])
 
     def test_trips(self):
         self.run_main(fake(), "osaka"); o = self.saved()["osaka"]

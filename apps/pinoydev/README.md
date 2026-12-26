@@ -17,7 +17,8 @@ The new www.pinoydev.net: a directory of Philippine startups and a daily news su
 | `src/jobs.js` | Open jobs from startups' careers pages, Philippines only. Add a startup to `SOURCES` after checking the page is really theirs |
 | `src/import.js` | Upload of the news JSON, with duplicate checks |
 | `scripts/news-*.js` | Used by the `pinoydev-news` skill in `playground/.claude/skills` |
-| `scripts/live.js` | Updates jobs and news on the live site, for the `pinoydev-refresh` skill |
+| `src/startups.js`, `scripts/startups-*.js` | Finds startups that are not listed, and listed websites that stopped working |
+| `scripts/live.js` | Updates jobs, news and startups on the live site, for the `pinoydev-refresh` skill |
 | `src/starters.js` | Starter listings |
 | `src/setup.js` | Loads starter listings, old posts and their redirects |
 | `old-site/` | Text of the old posts, saved 2026-12-24 |
@@ -40,7 +41,7 @@ The new www.pinoydev.net: a directory of Philippine startups and a daily news su
 
 ## Refreshing the live site
 
-In Claude Code, run `/pinoydev-refresh`. It checks all careers pages, writes up new startup news and publishes both. `/pinoydev-refresh draft` holds the news in `/admin` for approval; `jobs` or `news` does only that half. It uses `scripts/live.js`, which runs the site's own code on the server over SSH, so it only works from the home address.
+In Claude Code, run `/pinoydev-refresh`. It checks all careers pages, writes up new startup news and publishes both. It also finds up to 25 startups that are not listed, holds them for approval in `/admin`, and reports listed websites that seem dead. `/pinoydev-refresh draft` holds the news in `/admin` for approval; `jobs`, `news` or `startups` does only that part. It uses `scripts/live.js`, which runs the site's own code on the server over SSH, so it only works from the home address.
 
 ## Caching
 
@@ -61,6 +62,24 @@ Everything the site shows (startups, votes, articles, sources) is in one SQLite 
 `src/starters.js` holds the startups PinoyDev listed and `src/profiles.js` their longer descriptions. After editing either, run `node src/setup.js`: it adds what is new, refreshes PinoyDev's own descriptions and never touches what a founder sent.
 
 To search further back for news, run `DAYS=720 node scripts/news-find.js` (normally it looks at the last 4 days). Articles are dated by their newest report.
+
+## Where startups are
+
+Each startup has a city, province, region and island group (Luzon, Visayas or Mindanao). Only the city or province is ever entered; `src/places.js` works out the rest from the official list in `src/places.json`, also for what founders type. Cities in Metro Manila have "Metro Manila" as their province. An unknown place stays empty.
+
+To set or correct some, save `[{"slug": "", "city": "", "province": ""}]` and run `node scripts/live.js places FILE`. It never replaces a city a founder entered. The sources behind the first round are in `news/startup-places-2026-12-26.json`.
+
+## Finding new startups
+
+| Step | Run |
+| --- | --- |
+| Find | `node scripts/startups-find.js ["Name=https://website" ...]` |
+| Check the written listings | `node scripts/startups-pack.js` |
+| Hold them for approval in `/admin` | `node scripts/live.js startups FILE` |
+| Publish them without approval | `node scripts/live.js startups FILE --live` |
+| Look for dead websites | `node scripts/startups-check.js` |
+
+Startups come from the [StartupDatabase.ph API](https://startupdatabase.ph/developers), Y Combinator, Kickstart's portfolio and names met in the news (given by hand as above). Foxmont, IdeaSpace and Launchgarage are not read because their pages do not link to the startups. `LIMIT` sets how many to bring at a time. `news/startups-seen.json` remembers what was looked at, and the site never takes the same website twice, so one deleted in `/admin` does not return.
 
 ## Analytics
 

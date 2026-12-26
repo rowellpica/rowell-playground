@@ -1,3 +1,5 @@
+import { wherePlace } from './places.js';
+export { wherePlace };
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { JOB_CITIES } from './jobs.js';
@@ -48,7 +50,7 @@ ${published && h`<meta property="article:published_time" content="${published}">
 const row = (s, voted) => h`<li class="startup">
 <div class="plate ${tone(s.category)}" aria-hidden="true">${s.name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}</div>
 <div class="what"><h3><a href="/startups/${s.slug}">${s.name}</a></h3><p>${s.tagline}</p>
-<p class="meta"><a href="/startups?category=${encodeURIComponent(s.category)}">${s.category}</a>${s.city && h`<span>${s.city}</span>`}${s.revenue != null && h`<span class="money">${pesos(s.revenue)} a month</span>`}</p></div>
+<p class="meta"><a href="/startups?category=${encodeURIComponent(s.category)}">${s.category}</a>${(s.city || s.province || s.region) && h`<span>${s.city || s.province || s.region}</span>`}${s.revenue != null && h`<span class="money">${pesos(s.revenue)} a month</span>`}</p></div>
 ${vote(s, voted)}</li>`;
 const vote = (s, voted) => h`<form method="post" action="/startups/${s.slug}/vote"><button class="vote" aria-pressed="${voted.has(s.id) ? 'true' : 'false'}" aria-label="${voted.has(s.id) ? 'Remove your vote for' : 'Vote for'} ${s.name}, ${plural(s.votes, 'vote')}"><svg viewBox="0 0 12 8" aria-hidden="true"><path d="M6 0l6 8H0z"/></svg>${s.votes}</button></form>`;
 const featured = (a) => a.kind === 'feature' && h`<span class="tag">Featured</span>`;
@@ -94,7 +96,7 @@ ${options('Place', 'city', 'Anywhere in the Philippines', cities, city)}${option
 export const startup = ({ s, voted, related, jobs = [], similar = [] }) => h`<article class="detail">
 <div class="title"><div class="plate ${tone(s.category)}" aria-hidden="true">${s.name.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}</div><div><h1>${s.name}</h1><p class="lead">${s.tagline}</p></div>${vote(s, voted)}</div>
 <dl><div><dt>Website</dt><dd><a href="${s.url}" rel="noopener ugc">${host(s.url)}</a></dd></div><div><dt>Category</dt><dd><a href="/startups?category=${encodeURIComponent(s.category)}">${s.category}</a></dd></div>
-${s.city && h`<div><dt>Based in</dt><dd>${s.city}</dd></div>`}${s.founders && h`<div><dt>Founders</dt><dd>${s.founders}</dd></div>`}${s.founded && h`<div><dt>Started</dt><dd>${s.founded}</dd></div>`}
+${wherePlace(s) && h`<div><dt>Based in</dt><dd>${wherePlace(s)}</dd></div>`}${s.region && h`<div><dt>Region</dt><dd>${s.region}, ${s.island}</dd></div>`}${s.founders && h`<div><dt>Founders</dt><dd>${s.founders}</dd></div>`}${s.founded && h`<div><dt>Started</dt><dd>${s.founded}</dd></div>`}
 ${s.revenue != null && h`<div><dt>Revenue, reported by founder</dt><dd class="money">${pesos(s.revenue)} a month</dd></div>`}</dl>
 ${s.story ? h`<h2>${s.source === 'pinoydev' ? `About ${s.name}` : 'The story'}</h2><div class="prose">${paras(s.story)}</div>` : ''}
 ${s.source === 'pinoydev' && h`<p class="note">PinoyDev wrote this listing from public information. If this is your startup, <a href="/submit?update=${s.slug}">send the full story</a>.</p>`}
@@ -145,7 +147,7 @@ export const message = (title, text) => h`<div class="narrow"><h1>${title}</h1><
 
 export const about = (email) => h`<div class="prose read"><h1>About PinoyDev</h1>
 <p>PinoyDev is a directory of startups built in the Philippines, with a daily summary of the news about them.</p>
-<h2>Listings</h2><p>Founders add their own startups, and we read each one before it appears. We started the list with companies we found ourselves; those pages say so. Revenue figures come from founders and we do not check them.</p>
+<h2>Listings</h2><p>Founders add their own startups, and we read each one before it appears. We also add companies we find ourselves, some of them through <a href="https://startupdatabase.ph/">StartupDatabase.ph</a>; those pages say that PinoyDev wrote them. Revenue figures come from founders and we do not check them.</p>
 <h2>News</h2><p>Each day we look at public news feeds and AI writes short summaries of stories about Philippine startups. Every summary links to the original reporting, which has the full story. When a publisher asks AI crawlers to stay away, we show only its headline and a link.</p><p>Articles marked Featured are longer profiles of one startup by PinoyDev, based mostly on what the startup publishes about itself.</p>
 <h2>Jobs</h2><p>We read open jobs from the careers pages of startups listed here, at least once a day, and show only those in the Philippines. Founders can also post jobs, which we check first. We are not a recruiter: you apply on the startup's own page. Never pay anyone to apply for a job.</p>
 <h2>Corrections and removals</h2><p>${email ? h`Email <a href="mailto:${email}">${email}</a> to correct a story, change a listing, or have one removed. Publishers can also ask us to stop using their feed.` : 'A contact address will be added here before launch.'}</p>
@@ -155,7 +157,7 @@ export const login = (bad) => h`<div class="narrow"><h1>Admin</h1>${bad && h`<di
 const act = (kind, id, does, text, cls = 'plain') => h`<form method="post" action="/admin/${kind}/${id}/${does}"><button class="btn ${cls}">${text}</button></form>`;
 export const admin = ({ pending, drafts, live, runs, jobs = [], sources = [] }) => h`<div class="head big"><h1>Admin</h1><a href="/admin/analytics">Analytics</a></div>
 <h2>Upload news</h2><form class="form card" method="post" action="/admin/import" enctype="multipart/form-data"><label>News file<small>The JSON made by the pinoydev-news skill. Stories already on the site are left out.</small><input type="file" name="file" accept=".json,application/json" required></label><label class="check"><input type="checkbox" name="publish" value="1" checked> Publish right away</label><button class="btn">Upload</button></form>
-<h2>Startups to review (${pending.length})</h2>${pending.map((s) => h`<div class="card"><h3>${s.name}</h3><p>${s.tagline}</p><p class="meta"><a href="${s.url}" rel="noopener noreferrer">${s.url}</a><span>${s.category}</span><span>${s.city}</span><span>${s.founders}</span><span>${s.founded}</span><span>${s.revenue != null && pesos(s.revenue)}</span><span>${s.email}</span></p>${paras(s.story)}<div class="acts">${act('startups', s.id, 'live', 'Approve', '')}${act('startups', s.id, 'delete', 'Delete')}</div></div>`)}
+<h2>Startups to review (${pending.length})</h2>${pending.map((s) => h`<div class="card"><h3>${s.name}</h3><p>${s.tagline}</p><p class="meta"><a href="${s.url}" rel="noopener noreferrer">${s.url}</a><span>${s.category}</span><span>${wherePlace(s)}</span><span>${s.founders}</span><span>${s.founded}</span><span>${s.revenue != null && pesos(s.revenue)}</span><span>${s.source === 'pinoydev' ? 'Found by PinoyDev' : s.email}</span></p>${paras(s.story)}<div class="acts">${act('startups', s.id, 'live', 'Approve', '')}${act('startups', s.id, 'delete', 'Delete')}</div></div>`)}
 <h2>Jobs sent by founders (${jobs.filter((j) => j.status === 'pending').length} to review)</h2>${jobs.map((j) => h`<div class="card"><h3>${j.title}</h3><p class="meta"><span>${j.name}</span><span>${j.place}</span><span>${j.remote ? 'Remote' : ''}</span><span>${j.kind}</span><a href="${j.url}" rel="noopener noreferrer">${j.url}</a><span>${j.email}</span>${j.expires && h`<span>Shown until ${day(j.expires)}</span>`}</p><div class="acts">${j.status === 'pending' && act('jobs', j.id, 'live', 'Approve for 30 days', '')}${act('jobs', j.id, 'delete', 'Delete')}</div></div>`)}
 <h2>Careers pages</h2><ul class="links">${sources.map((r) => h`<li><a href="/startups/${r.slug}">${r.slug}</a> <span>${r.result}. Last worked ${r.ok ? day(r.ok) : 'never'}.</span></li>`)}</ul>
 <h2>News drafts (${drafts.length})</h2>${drafts.map((a) => h`<div class="card"><h3>${a.title}</h3>${featured(a)}${a.note && h`<p class="errors">Held back: ${a.note}</p>`}<p>${a.summary}</p>${body(a.body)}<ul class="links">${a.sources.map(link)}</ul><div class="acts">${act('articles', a.id, 'live', 'Publish', '')}${act('articles', a.id, 'delete', 'Delete')}</div></div>`)}

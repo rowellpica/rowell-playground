@@ -1,6 +1,6 @@
 # travel.pinoydev.net
 
-Cheap 3 and 4 night round trips from Manila, leaving 6 to 12 weeks from today. `fares.py` collects fares from Google Flights through SerpApi; `site/` shows them.
+Cheap 3 and 4 night round trips from Manila, leaving 6 to 12 weeks from today. `fares.py` collects fares from Ignav or Google Flights (through SerpApi); `site/` shows them.
 
 | To do this | Run |
 |---|---|
@@ -14,10 +14,14 @@ Cheap 3 and 4 night round trips from Manila, leaving 6 to 12 weeks from today. `
 | See the last checks | `ssh admin@pinoydev.net sudo journalctl -u travel-fares -n 60` |
 
 - Destinations, nights and weeks are at the top of `fares.py`.
-- The server checks daily at 5:30 Manila time: Osaka every day, and Tokyo, Taipei and Hong Kong in turn, one a day. That is 5 searches a day, at most 155 a month, of SerpApi's free 250. The first run uses 9. The script stops before the allowance runs out. More destinations or checks need a paid plan.
+- The server checks every destination daily around 5:30 Manila time, with the source chosen on `/admin`; if it fails or runs out, the other takes over.
+  - **Ignav**: both stays daily, up to 21 requests a day. 1,000 are free, once. The script counts them itself (`usage.json`) and stops at `IGNAV_LIMIT` in `fares.py`; raise that after moving to a paid plan ($2 per 1,000, about $1.30 a month).
+  - **SerpApi**: 3 nights one day and 4 the next, up to 6 searches a day, at most 186 a month of 250 free.
+  - Compared on 2026-12-26: 422 of 430 trips within 1% of each other. Both include travel agency fares, which can be lower than the airline's own price.
 - "3 nights" means Wednesday to Saturday. "Usual fare" on the site is the middle (median) fare for the same destination and stay in the current window.
-- Fares are Google's lowest, not Trip.com's. The Trip.com button opens the same dates there.
-- Tokyo is Narita only. Clark departures are not included.
+- Fares are the lowest found anywhere, not Trip.com's. The Trip.com button opens the same dates there.
+- Tokyo is Narita only. Boracay is Caticlan (MPH) only, not Kalibo. Clark departures are not included.
 - `/admin` is `admin/server.py`, a small service on the server that only nginx can reach; nginx asks for the password. Every check is recorded in `/var/lib/travel/runs.json` (last 60). Only one check runs at a time. The page warns about failed or missed checks, a rejected key, and searches that will not last until they renew; it does not send messages.
+- Visitors: `/admin/analytics`, counted by `admin/stats.py` into `/var/lib/travel/visits.db`, kept 400 days. A script in the page counts people; nginx reports homepage loads, so robots are listed apart and never count as visits. No cookies; addresses are used only to find the country and a code that changes daily, and are not stored. Browsers that have opened `/admin` are left out.
 - On the server: `/var/www/travel` (site), `/opt/travel` (script), `/var/lib/travel` (fares), `/var/lib/travel/keys.json` (API keys, readable only by the `travel` user), `/etc/nginx/sites-available/travel`.
 - New server: run `update.sh`, then `certbot --nginx -d travel.pinoydev.net --redirect`, then `travel-key`.

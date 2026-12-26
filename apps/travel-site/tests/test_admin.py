@@ -26,7 +26,7 @@ class Admin(unittest.TestCase):
         s = ThreadingHTTPServer(("127.0.0.1", 0), FakeSerpApi); port = s.server_port; s.server_close()
         d = tempfile.TemporaryDirectory(); self.addCleanup(d.cleanup); self.addCleanup(api.shutdown)
         self.dir, self.base = Path(d.name), f"http://127.0.0.1:{port}"
-        self.env = {**os.environ, "SERPAPI_KEY": "k", "SERPAPI_BASE": f"http://127.0.0.1:{api.server_port}", "FARES_FILE": f"{d.name}/fares.json", "PORT": str(port)}
+        self.env = {**os.environ, "SERPAPI_KEY": "k", "SERPAPI_BASE": f"http://127.0.0.1:{api.server_port}", "FARES_FILE": f"{d.name}/fares.json", "PORT": str(port), "LOG_PORT": "0"}
         p = subprocess.Popen([sys.executable, "-I", ROOT / "admin/server.py"], env=self.env); self.addCleanup(p.wait); self.addCleanup(p.terminate)
         for _ in range(50):
             try: self.call("/admin/api/status"); break
@@ -53,7 +53,7 @@ class Admin(unittest.TestCase):
             time.sleep(.1)
         r = s["runs"][0]
         self.assertEqual((r["status"], r["by"], r["left"], len(r["done"]), len(s["runs"])), ("ok", "admin", 200, 2, 1))
-        self.assertEqual(self.call("/admin/api/left")[1]["left"], 200); self.assertEqual(self.call("/admin/../fares.py")[0], 404)
+        self.assertEqual(self.call("/admin/api/left")[1]["sources"][1]["left"], 200); self.assertEqual(self.call("/admin/../fares.py")[0], 404)
 
     def test_keys(self):
         good = "a" * 36 + "WXYZ"
@@ -74,7 +74,7 @@ class Admin(unittest.TestCase):
         run = lambda by, hour, status, done, todo=("osaka",): {"by": by, "started": now.replace(hour=hour).isoformat(), "status": status, "todo": list(todo), "done": done, "note": ""}
         failed = run("schedule", 5, "failed", [{"place": "osaka", "error": "no fares came back"}])
         fixed = run("admin", 6, "ok", [{"place": "osaka", "price": 1}])
-        with mock.patch.object(fares, "api_key", return_value="k"):
+        with mock.patch.object(fares, "has_key", return_value=True):
             self.assertEqual(server.problems([failed], now, "x"), ["A scheduled check failed for Osaka. No fares came back"])
             self.assertEqual(server.problems([fixed, failed], now, "x"), [])
             self.assertEqual(server.problems([run("schedule", 5, "ok", [])], now + dt.timedelta(days=2), "x"), ["The last scheduled check did not run."])
@@ -83,12 +83,33 @@ class Admin(unittest.TestCase):
             with mock.patch.object(server.subprocess, "run", return_value=mock.Mock(stdout=out)):
                 self.assertEqual(server.next_check(), want)
         soon = str(dt.datetime.now(fares.MANILA).date() + dt.timedelta(days=20))
-        with mock.patch.object(fares, "load", return_value={"places": {"osaka": {"checked": "x"}}}):
-            for left, low in ((104, True), (105, False)):       # 20 days of 5 searches, plus 5 kept back
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        with mock.patch.object(fares, "OUT", Path(t.name) / "fares.json"), mock.patch.dict(os.environ, SERPAPI_KEY="k"), mock.patch.object(fares, "load", return_value={"places": {"osaka": {"checked": "x"}}}):
+            for left, low in ((204, True), (205, False)):       # 20 days of 10 searches (Osaka 1 + airline, four new places 2 each), plus 5 kept back
                 with mock.patch.object(fares, "get", return_value={"total_searches_left": left, "plan_renewal_date": soon}):
-                    self.assertEqual(bool(server.credits()["problem"]), low)
+                    self.assertEqual(bool(server.credits()["sources"][1]["problem"]), low)
             with mock.patch.object(fares, "get", side_effect=fares.Failed("down")):
-                self.assertIn("down", server.credits()["problem"])
+                self.assertIn("down", server.credits()["sources"][1]["problem"])
+
+    def test_source_choice(self):
+        for bad in ({"source": "ignav"}, {"source": "x"}, {}, [], {"source": ["ignav"]}):        # no Ignav key yet
+            self.assertEqual(self.call("/admin/api/source", bad)[0], 400)
+        (self.dir / "keys.json").write_text('{"ignav": "k"}')
+        self.assertEqual(self.call("/admin/api/source", {"source": "ignav"}, {})[0], 403)
+        self.assertEqual(self.call("/admin/api/source", {"source": "ignav"})[0], 200)
+        s = self.call("/admin/api/status")[1]; self.assertEqual((s["source"], s["nextCost"]), ("ignav", 21))
+        self.assertEqual(self.call("/admin/api/left")[1]["sources"][0]["left"], 1000)
+
+    def test_visits(self):
+        ua = {"User-Agent": "Mozilla/5.0 (X11; Linux) Firefox/140", "Origin": self.base, "X-Real-IP": "114.128.0.5"}
+        def hit(body, **h):
+            r = urllib.request.Request(self.base + "/hit", data=json.dumps(body).encode(), headers={**ua, **h})
+            with urllib.request.urlopen(r, timeout=5) as a: self.assertEqual(a.status, 204)
+        hit({"k": "view", "ref": "https://google.com/"}); hit({"k": "place", "place": "osaka"}); hit({"k": "click", "to": "trip", "place": "osaka"})
+        hit({"k": "view"}, Origin="https://elsewhere.example"); hit({"k": "view"}, **{"User-Agent": "Googlebot"})
+        for bad in ([], {}, {"k": ["view"]}, {"k": "place", "place": "<b>"}, {"k": "place", "place": ["osaka"]}, {"k": "click", "to": ["trip"], "place": "osaka"}): hit(bad)
+        r = self.call("/admin/api/visits?days=7")[1]
+        self.assertEqual((r["now"]["visits"], r["now"]["views"], r["places"], r["clicks"], len(r["daily"])), (1, 1, [["osaka", 1]], [["trip osaka", 1]], 7))
 
     def test_interrupted_check_is_not_shown_as_running(self):
         (self.dir / "runs.json").write_text(json.dumps([{"id": "1", "by": "schedule", "started": "2026-12-26T05:30:00+08:00", "status": "running", "todo": [], "done": [], "left": None, "note": ""}]))

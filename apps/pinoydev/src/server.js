@@ -8,6 +8,7 @@ import * as V from './views.js';
 import { importNews } from './import.js';
 import { stats, botName } from './stats.js';
 import { country } from './geo.js';
+import { fillPlaces } from './places.js';
 import { scheduleJobs, fieldOf, cityOf, JOB_CITIES, JOB_FIELDS } from './jobs.js';
 
 const TYPES = { '.png': 'image/png', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -142,6 +143,7 @@ export function app(db, { base = 'http://localhost:3000', adminPassword = '', ad
         if (limited(`submit ${ip}`, 5, 36e5)) return tooMany();
         await run("INSERT INTO startups (slug, name, tagline, url, category, city, founders, founded, revenue, story, email, source, status, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,'founder','pending',?)",
           await freeSlug(db, 'startups', r.name), r.name, r.tagline, new URL(r.url).href, r.category, r.city || null, r.founders || null, r.founded, r.revenue, r.story || null, r.email, new Date().toISOString());
+        await fillPlaces(db);
         return thanks();
       }
       if (path === '/jobs/post') {
@@ -173,7 +175,7 @@ export function app(db, { base = 'http://localhost:3000', adminPassword = '', ad
         else if (does === 'live' && table === 'startups') {
           // Approving a founder's version replaces the listing we made for the same website.
           const s = await one('SELECT * FROM startups WHERE id = ?', +id), site = (u) => new URL(u).hostname.replace(/^www\./, '');
-          const ours = s && (await all("SELECT * FROM startups WHERE source = 'pinoydev' AND status = 'live' AND id != ?", s.id)).find((o) => site(o.url) === site(s.url));
+          const ours = s?.source === 'founder' && (await all("SELECT * FROM startups WHERE source = 'pinoydev' AND id != ?", s.id)).find((o) => site(o.url) === site(s.url));
           await db.tx(async (t) => {
             if (ours) {
               await t.run('UPDATE votes SET startup_id = ? WHERE startup_id = ? AND voter NOT IN (SELECT voter FROM votes WHERE startup_id = ?)', s.id, ours.id, s.id);
@@ -210,7 +212,7 @@ export function app(db, { base = 'http://localhost:3000', adminPassword = '', ad
       const q = (url.searchParams.get('q') ?? '').trim().slice(0, 60), used = (await all("SELECT DISTINCT category c FROM startups WHERE status = 'live' ORDER BY c")).map((r) => r.c);
       const category = used.find((c) => c === url.searchParams.get('category')) ?? '', sort = ['new', 'revenue'].find((s) => s === url.searchParams.get('sort')) ?? 'votes';
       const like = `%${q.toLowerCase().replace(/[\\%_]/g, '\\$&')}%`;
-      const list = await all(`SELECT * FROM startups WHERE status = 'live' AND (? = '' OR category = ?) AND (lower(name) LIKE ? ESCAPE '\\' OR lower(tagline) LIKE ? ESCAPE '\\' OR lower(city) LIKE ? ESCAPE '\\')
+      const list = await all(`SELECT * FROM startups WHERE status = 'live' AND (? = '' OR category = ?) AND (lower(name) LIKE ? ESCAPE '\\' OR lower(tagline) LIKE ? ESCAPE '\\' OR lower(coalesce(city, '') || ' ' || coalesce(province, '') || ' ' || coalesce(region, '') || ' ' || coalesce(island, '')) LIKE ? ESCAPE '\\')
         ORDER BY ${{ votes: 'votes DESC,', new: '', revenue: 'revenue IS NULL, revenue DESC,' }[sort]} created DESC, id LIMIT 500`, category, category, like, like, like);
       const at = category ? `/startups?category=${encodeURIComponent(category)}` : '/startups';
       return html(category ? `${category} startups in the Philippines` : 'List of startups in the Philippines', V.startups({ list, q, category, sort, used, voted }), { noindex: !!q, canonical: at,
@@ -224,8 +226,8 @@ export function app(db, { base = 'http://localhost:3000', adminPassword = '', ad
       const related = (await all("SELECT * FROM articles WHERE status = 'live' ORDER BY created DESC LIMIT 1000")).filter((a) => word.test(a.title + '\n' + a.body)).slice(0, 5);
       const kind = s.category === 'Other' ? 'startup' : `${s.category} startup`, at = `/startups/${s.slug}`;
       return html(`${s.name}: ${kind} in the Philippines`, V.startup({ s, voted, related, jobs: await openJobs('AND j.startup_id = ? ORDER BY j.rank DESC, j.id LIMIT 100', s.id), similar: await all("SELECT slug, name, tagline FROM startups WHERE status = 'live' AND category = ? AND id != ? ORDER BY votes DESC, (id * 1009 + ?) % 97, id LIMIT 5", s.category, s.id, s.id * 31) }), {
-        description: V.clip(`${s.name}: ${s.tagline.replace(/[.\s]+$/, '')}. ${kind[0].toUpperCase()}${kind.slice(1)} ${s.city ? `based in ${s.city}` : 'in the Philippines'}${s.founders ? `, founded by ${s.founders}` : ''}.`),
-        ld: [crumbs(['Startups', '/startups'], [s.name, at]), { '@type': 'Organization', name: s.name, url: s.url, description: s.tagline, ...(s.founded && { foundingDate: String(s.founded) }), ...(s.city && { address: { '@type': 'PostalAddress', addressLocality: s.city, addressCountry: 'PH' } }) }] });
+        description: V.clip(`${s.name}: ${s.tagline.replace(/[.\s]+$/, '')}. ${kind[0].toUpperCase()}${kind.slice(1)} ${V.wherePlace(s) ? `based in ${V.wherePlace(s)}` : 'in the Philippines'}${s.founders ? `, founded by ${s.founders}` : ''}.`),
+        ld: [crumbs(['Startups', '/startups'], [s.name, at]), { '@type': 'Organization', name: s.name, url: s.url, description: s.tagline, ...(s.founded && { foundingDate: String(s.founded) }), ...((s.city || s.region) && { address: { '@type': 'PostalAddress', ...(s.city && { addressLocality: s.city }), ...(s.region && { addressRegion: s.province ?? s.region }), addressCountry: 'PH' } }) }] });
     }
     if (path === '/news') {
       const p = Math.min(1000, Math.max(1, parseInt(url.searchParams.get('page')) || 1));

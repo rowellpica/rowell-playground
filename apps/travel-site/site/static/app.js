@@ -7,6 +7,10 @@ const fmt = (s, o) => day(s).toLocaleDateString('en-US', { timeZone: 'UTC', ...o
 const short = s => fmt(s, { weekday: 'short', month: 'short', day: 'numeric' });
 const iso = d => d.toISOString().slice(0, 10);
 const cheapest = list => [...list].sort((a, b) => a.price - b.price || (a.out < b.out ? -1 : a.out > b.out ? 1 : a.nights - b.nights));
+// Counts visits without cookies. Your own are left out once you have opened the private page in this browser.
+let own = false; try { own = !!localStorage.getItem('own'); } catch {}
+const tell = d => { if (!navigator.webdriver) fetch('/hit', { method: 'POST', keepalive: true, body: JSON.stringify(d) }).catch(() => {}); };
+tell(own ? { k: 'own' } : { k: 'view', ref: document.referrer });
 let places = {}, slug, nights = 0, picked;
 
 // Days that have already gone by are dropped, in case the daily check has stopped.
@@ -21,12 +25,12 @@ function pass(p, list) {
   const f = p.flight && p.flight.out === t.out && p.flight.back === t.back && p.flight.price <= t.price * 1.05 ? p.flight : null;
   const trip = `https://ph.trip.com/flights/showfarefirst?dcity=mnl&acity=${encodeURIComponent(p.trip)}&ddate=${t.out}&rdate=${t.back}&triptype=rt&class=y&quantity=1&locale=en-PH&curr=PHP`;
   const google = 'https://www.google.com/travel/flights?curr=PHP&q=' + encodeURIComponent(`Flights from MNL to ${p.airport} on ${t.out} through ${t.back}`);
-  const when = new Date(p.checked).toLocaleString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = new Date(p.checkedFor?.[t.nights] ?? p.checked).toLocaleString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   $('pass').innerHTML = `<div><p class="label">Manila to ${esc(p.city)} (${esc(p.airport)}) and back</p>
     <p class="price">${peso(t.price)}</p><p class="verdict ${under >= 15 ? 'good' : ''}">${verdict}</p>
     <dl class="legs"><div><dt>Leave</dt><dd>${short(t.out)}</dd></div><div><dt>Return</dt><dd>${short(t.back)}</dd></div><div><dt>Stay</dt><dd>${t.nights} nights</dd></div>
     ${f ? `<div><dt>Flight out</dt><dd>${esc(f.airlines.join(' + '))}, ${f.stops ? f.stops + (f.stops > 1 ? ' stops' : ' stop') : 'nonstop'}</dd></div>` : ''}</dl></div>
-    <div class="buy"><a href="${esc(trip)}" target="_blank" rel="noopener">Check on Trip.com</a><a href="${esc(google)}" target="_blank" rel="noopener">See on Google Flights</a><p>Fare checked ${esc(when)}, Manila time. Trip.com may show a different price.</p></div>`;
+    <div class="buy"><a data-to="trip" href="${esc(trip)}" target="_blank" rel="noopener">Check on Trip.com</a><a data-to="google" href="${esc(google)}" target="_blank" rel="noopener">See on Google Flights</a><p>Fare checked ${esc(when)}, Manila time. Trip.com may show a different price.</p></div>`;
 }
 
 function calendar(p, list) {
@@ -62,9 +66,10 @@ function draw() {
   $('top').innerHTML = order.slice(0, 10).map(t => `<li><button data-out="${t.out}" data-n="${t.nights}"><span>${short(t.out)} to ${short(t.back)}<small>${t.nights} nights</small></span><strong>${peso(t.price)}</strong></button></li>`).join('');
 }
 
-function go(s) { slug = s; picked = null; $('place').value = s; draw(); }
+function go(s) { slug = s; if (!own) tell({ k: 'place', place: s }); picked = null; $('place').value = s; draw(); }
 function up() { $('pass').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
 
+$('pass').onclick = e => { const a = e.target.closest('a[data-to]'); if (a && !own) tell({ k: 'click', to: a.dataset.to, place: slug }); };
 $('place').onchange = e => { location.hash = e.target.value; };
 $('nights').onchange = e => { nights = +e.target.value; picked = null; draw(); };
 onhashchange = () => { const s = location.hash.slice(1); if (Object.hasOwn(places, s) && s !== slug) go(s); };

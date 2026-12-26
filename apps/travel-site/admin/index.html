@@ -11,6 +11,7 @@
 </head>
 <body>
 <header class="band">
+  <nav><a href="/admin/" aria-current="page">Fare checks</a><a href="/admin/analytics">Visitors</a></nav>
   <h1>Fare checks</h1>
   <p id="state" role="status">Loading</p>
   <dl id="facts"></dl>
@@ -19,12 +20,16 @@
 <main class="band">
   <section>
     <h2>Check now</h2>
-    <p class="note">Updates the website when it finishes. Repeating a check within an hour is free, but returns the same fares.</p>
+    <p class="note">Updates the website when it finishes. Checks both 3 and 4 nights.</p>
     <form id="form">
       <div id="places"></div>
       <button id="go" disabled>Check fares</button>
       <p id="msg" role="alert"></p>
     </form>
+    <h2 class="next">Fare source</h2>
+    <p class="note">If the chosen one fails or runs out, the other takes over.</p>
+    <div id="source" role="radiogroup" aria-label="Fare source"></div>
+    <p id="smsg" role="alert"></p>
     <h2 class="next">API keys</h2>
     <p class="note">Saved on the server. Only the last four characters are shown.</p>
     <div id="keys"></div>

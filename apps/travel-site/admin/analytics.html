@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Visitors</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+<header class="band">
+  <nav><a href="/admin/">Fare checks</a><a href="/admin/analytics" aria-current="page">Visitors</a></nav>
+  <h1>Visitors</h1>
+  <fieldset id="days"><legend>Period</legend>
+    <label><input type="radio" name="d" value="7"><span>7 days</span></label>
+    <label><input type="radio" name="d" value="30" checked><span>30 days</span></label>
+    <label><input type="radio" name="d" value="90"><span>90 days</span></label>
+  </fieldset>
+  <dl id="facts"></dl>
+</header>
+<main class="band" id="report">
+  <section class="wide">
+    <h2>Visits each day</h2>
+    <p class="note" id="since">Loading</p>
+    <div id="chart" tabindex="0" role="img" aria-label="Visits each day. Use the left and right arrow keys to read each day."></div>
+    <details><summary>Show as a table</summary><div class="scroll"><table id="daily"></table></div></details>
+  </section>
+  <section><h2>Destinations looked at</h2><ol id="places"></ol></section>
+  <section><h2>Booking buttons used</h2><ol id="clicks"></ol></section>
+  <section><h2>Where visits came from</h2><ol id="sources"></ol></section>
+  <section><h2>Countries</h2><ol id="countries"></ol></section>
+  <section class="wide">
+    <h2>Robots</h2>
+    <p class="note">Homepage loads by robots. They are never counted as visits or page views.</p>
+    <ol id="robots"></ol>
+  </section>
+</main>
+<footer class="band">
+  <p>A visit ends after 30 quiet minutes. Your own visits are left out in any browser where you have opened these private pages.</p>
+  <p>"Not confirmed" loads look like a browser but never ran the page. Most are robots in disguise; some are people who block scripts or leave at once.</p>
+  <p>Days follow Manila time. Country data: NRO, CC BY 4.0. <a href="/">See the website</a></p>
+</footer>
+<script src="/admin/analytics.js"></script>
+</body>
+</html>

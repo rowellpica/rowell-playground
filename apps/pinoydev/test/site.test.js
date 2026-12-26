@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import { open } from '../src/db.js';
 import { app } from '../src/server.js';
-import { importNews } from '../src/import.js';
+import { importNews, importStartups, setPlaces } from '../src/import.js';
+import { place } from '../src/places.js';
+import { host, clean, nameKey, fresh, fromDatabase, visit, readSite } from '../src/startups.js';
 import { country } from '../src/geo.js';
 import { tidy, sync, posting, links, inPH, READERS } from '../src/jobs.js';
 import { stats, botName, today } from '../src/stats.js';
@@ -205,4 +207,51 @@ test('caching: pages are always checked, versioned files are kept, other version
   assert.match(await (await get('/sitemap.xml')).text(), /sitemap\.css\?v=\w{10}"/);
   for (const p of ['/', '/news', '/static/style.css', '/static/style.css?v=old']) assert.equal(await cache(p), 'no-cache', p);
   assert.equal(await cache('/admin/analytics'), 'no-cache'); assert.match(await cache('/static/fonts/barlow-latin-700-normal.woff2'), /31536000/);
+});
+
+test('found startups: wait for approval, come once, stay deleted, and give way to the founder', async () => {
+  const one = (name, url, more) => ({ name, url, tagline: 'Does a thing', category: 'AI', story: 'It does a thing.', ...more }), send = (...startups) => importStartups(db, { format: 'pinoydev-startups', version: 1, startups });
+  const r = await send(one('Zeta', 'https://zeta.ph'), one('Zeta Inc.', 'https://zeta2.ph'), one('Acme two', 'https://www.acme.ph/x'), one('Omega', 'https://omega.ph', { city: 'Cebu', founded: 2020 }));
+  assert.deepEqual([r.added.map((s) => s.name), r.skipped.length], [['Zeta', 'Omega'], 2]);
+  assert.equal((await get('/startups/zeta')).status, 404, 'hidden until approved');
+  const cookie = (await post('/admin/login', { password: 'pw' })).headers.get('set-cookie').split(';')[0], id = async (slug) => (await db.one('SELECT id FROM startups WHERE slug = ?', slug))?.id;
+  assert.match(await (await get('/admin', { cookie })).text(), /Found by PinoyDev/);
+  await post(`/admin/startups/${await id('zeta')}/live`, {}, { cookie }); assert.match(await (await get('/startups/zeta')).text(), /PinoyDev wrote this listing/);
+  await post('/submit', { ...good, name: 'Omega', url: 'https://www.omega.ph/' }); await post(`/admin/startups/${await id('omega-2')}/live`, {}, { cookie });
+  assert.deepEqual((await db.all("SELECT slug, source, status FROM startups WHERE name = 'Omega'")).map((x) => ({ ...x })), [{ slug: 'omega', source: 'founder', status: 'live' }]);
+  await send(one('Theta', 'https://theta.ph')); await post(`/admin/startups/${await id('theta')}/delete`, {}, { cookie });
+  assert.equal((await send(one('Theta', 'https://theta.ph'))).added.length, 0, 'a deleted one stays deleted');
+  await importStartups(db, { format: 'pinoydev-startups', version: 1, startups: [one('Kappa', 'https://kappa.ph')] }, { publish: true }); assert.equal((await get('/startups/kappa')).status, 200);
+  for (const bad of [{ url: 'javascript:1' }, { url: 'https://facebook.com/x' }, { category: 'x' }, { story: '' }, { founded: '2020' }, { city: 5 }]) await assert.rejects(send(one('Fine', 'https://fine.ph'), one('Bad', 'https://bad.ph', bad)));
+  assert.equal(await id('fine'), undefined, 'all or nothing');
+});
+test('found startups: only new Philippine ones with their own website', () => {
+  assert.equal(host('https://www.a.ph/x'), 'a.ph'); for (const u of ['http://127.0.0.1', 'http://localhost', 'https://a.ph:81', 'https://m.facebook.com/a', 'ftp://a.ph', null]) assert.equal(host(u), null, u);
+  assert.equal(nameKey('Tala PH, Inc.'), nameKey('tala')); assert.equal(nameKey('Tala | Loans for all'), 'tala'); assert.notEqual(nameKey('Philly'), nameKey('ly'));
+  const row = (name, category, country) => ({ name, website_url: `https://${name}.com`, category: { name: category }, location: { country }, tagline: name });
+  const list = fromDatabase([row('one', 'Education & Learning', null), row('two', 'Venture Capital Firms', 'Philippines'), row('three', 'Payments & Fintech', 'Singapore'), row('four', 'Payments & Fintech', 'Philippines')]); assert.deepEqual(list.map((s) => s.name), ['one', 'four']);
+  assert.deepEqual(fresh([...list, list[0], { name: 'New', url: 'https://listed.ph', from: 'news' }, { name: 'Five', url: 'https://five.io', from: 'news' }], { hosts: new Set(['listed.ph']), names: new Set() }).map((s) => s.name), ['Five', 'four', 'one']);
+});
+test('websites: dead, parked, moved, refused and fine', async () => {
+  const page = (body, { status = 200, url = 'https://a.ph/' } = {}) => async () => ({ ok: status < 400, status, url, text: async () => body }), fails = (code) => async () => { throw Object.assign(new Error(), { cause: { code } }); };
+  const said = async (f) => (await visit('https://www.a.ph', f)).problem;
+  assert.match(await said(fails('ENOTFOUND')), /no longer exists/); assert.match(await said(fails('CERT_HAS_EXPIRED')), /certificate/); assert.match(await said(page('', { status: 404 })), /404/);
+  assert.equal((await visit('https://a.ph', fails('UNABLE_TO_GET_ISSUER_CERT_LOCALLY'))).unsure, true); assert.equal(clean('https://a.ph/?utm_source=x&id=1'), 'https://a.ph/?id=1');
+  assert.match(await said(page('<p>Buy this domain</p>')), /for sale/); assert.match(await said(page('x', { url: 'https://b.com/' })), /leads to b\.com/);
+  assert.match(await said(page('<title>A - Service Discontinued</title>')), /expired/); assert.equal(await said(page('', { status: 403 })), null); assert.equal(await said(page('x', { url: 'https://app.a.ph/' })), null);
+  assert.match((await visit('https://a.ph', page('<title>A</title><meta name="description" content="Rice for all"><script>no()</script>'))).text, /^A\nRice for all$/);
+  assert.equal((await readSite('https://a.ph', page('User-agent: *\nDisallow: /'))).refused, true);
+});
+
+test('places: city to province, region and island group', async () => {
+  const is = (args, city, province, region, island) => assert.deepEqual(place(...args), { city, province, region, island }, args.join());
+  is(['Makati City'], 'Makati', 'Metro Manila', 'National Capital Region', 'Luzon'); is(['Cebu City'], 'Cebu City', 'Cebu', 'Central Visayas', 'Visayas'); is(['Cebu'], null, 'Cebu', 'Central Visayas', 'Visayas');
+  is(['Davao City'], 'Davao City', 'Davao del Sur', 'Davao Region', 'Mindanao'); is(['Plaridel, Bulacan'], 'Plaridel', 'Bulacan', 'Central Luzon', 'Luzon'); is(['', 'Metro Manila'], null, 'Metro Manila', 'National Capital Region', 'Luzon');
+  is(['Parañaque'], 'Parañaque', 'Metro Manila', 'National Capital Region', 'Luzon'); is(['Bacolod'], 'Bacolod', 'Negros Occidental', 'Negros Island Region', 'Visayas'); is(['Bicol'], null, null, 'Bicol Region', 'Luzon'); is(['Quezon City'], 'Quezon City', 'Metro Manila', 'National Capital Region', 'Luzon');
+  is(['Naga', 'Cebu'], 'Naga', 'Cebu', 'Central Visayas', 'Visayas'); is(['Puerto Princesa'], 'Puerto Princesa', 'Palawan', 'Mimaropa', 'Luzon'); for (const x of [['San Isidro'], ['Naga City'], ['Singapore'], [''], ['Makati', 'Cebu'], [null]]) assert.equal(place(...x), null, x.join());
+  await post('/submit', { ...good, name: 'Sigma Labs', url: 'https://sigmalabs.ph', city: 'Iloilo City' });
+  const s = await db.one("SELECT id, city, province, region, island FROM startups WHERE slug = 'sigma-labs'"); assert.deepEqual([s.city, s.province, s.region, s.island], ['Iloilo City', 'Iloilo', 'Western Visayas', 'Visayas']);
+  await setPlaces(db, [{ slug: 'zeta', city: 'Tagum', province: 'Davao del Norte' }, { slug: 'sigma-labs', city: 'Makati' }, { slug: 'gone', city: 'Makati' }]); assert.equal((await db.one("SELECT city FROM startups WHERE slug = 'sigma-labs'")).city, 'Iloilo City', 'the founder knows best');
+  const t = await (await get('/startups/zeta')).text(); assert.match(t, /Tagum, Davao del Norte/); assert.match(t, /Davao Region, Mindanao/); assert.match(await (await get('/startups?q=mindanao')).text(), /Zeta/);
+  await assert.rejects(setPlaces(db, [{ slug: 'zeta', city: 'Atlantis' }]));
 });
