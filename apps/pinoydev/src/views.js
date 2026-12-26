@@ -25,10 +25,13 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // Text for search results: whole words, about as long as Google shows.
 export const clip = (t, max = 158) => { t = t.replace(/\s+/g, ' ').trim(); return t.length <= max ? t : t.slice(0, max - 1).replace(/[\s,;:.]+\S*$/, '') + '…'; };
 
+// Links to other websites open a new tab. Done on the finished page, so no link can miss it.
+const newTabs = (html, base) => html.replace(/<a (?=[^>]*\bhref="(https?:\/\/[^"]*)")(?![^>]*\btarget=)/g, (a, url) => `${url}/`.startsWith(`${base}/`) ? a : '<a target="_blank" ');
+
 export function page({ title, description, path, body, noindex, base, canonical = path, type = 'website', published, ld }) {
   const url = base + canonical;
   const nav = [['/startups', 'Startups'], ['/jobs', 'Jobs'], ['/news', 'News'], ['/about', 'About']];
-  return h`<!DOCTYPE html>
+  return newTabs(h`<!DOCTYPE html>
 <html lang="en-PH"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><meta name="description" content="${description}">
 ${noindex ? h`<meta name="robots" content="noindex">` : h`<link rel="canonical" href="${url}"><meta name="robots" content="max-image-preview:large">`}
@@ -44,7 +47,7 @@ ${published && h`<meta property="article:published_time" content="${published}">
 <a class="btn" href="/submit">Add your startup</a></div></header>
 <main id="main" class="wrap">${body}</main>
 <footer class="wrap foot"><p>PinoyDev lists startups built in the Philippines and the news about them.</p><p><a href="/submit">Add your startup</a> <a href="/jobs/post">Post a job</a> <a href="/feed.xml">RSS</a> <a href="/about">About and corrections</a></p></footer>
-</body></html>`.toString();
+</body></html>`.toString(), base);
 }
 
 const row = (s, voted) => h`<li class="startup">
@@ -147,11 +150,11 @@ export const message = (title, text) => h`<div class="narrow"><h1>${title}</h1><
 
 export const about = (email) => h`<div class="prose read"><h1>About PinoyDev</h1>
 <p>PinoyDev is a directory of startups built in the Philippines, with a daily summary of the news about them.</p>
-<h2>Listings</h2><p>Founders add their own startups, and we read each one before it appears. We also add companies we find ourselves, some of them through <a href="https://startupdatabase.ph/">StartupDatabase.ph</a>; those pages say that PinoyDev wrote them. Revenue figures come from founders and we do not check them.</p>
+<h2>Listings</h2><p>Founders add their own startups, and we read each one before it appears. We also add companies we find ourselves, some of them through <a href="https://startupdatabase.ph/" rel="noopener">StartupDatabase.ph</a>; those pages say that PinoyDev wrote them. Revenue figures come from founders and we do not check them.</p>
 <h2>News</h2><p>Each day we look at public news feeds and AI writes short summaries of stories about Philippine startups. Every summary links to the original reporting, which has the full story. When a publisher asks AI crawlers to stay away, we show only its headline and a link.</p><p>Articles marked Featured are longer profiles of one startup by PinoyDev, based mostly on what the startup publishes about itself.</p>
 <h2>Jobs</h2><p>We read open jobs from the careers pages of startups listed here, at least once a day, and show only those in the Philippines. Founders can also post jobs, which we check first. We are not a recruiter: you apply on the startup's own page. Never pay anyone to apply for a job.</p>
 <h2>Corrections and removals</h2><p>${email ? h`Email <a href="mailto:${email}">${email}</a> to correct a story, change a listing, or have one removed. Publishers can also ask us to stop using their feed.` : 'A contact address will be added here before launch.'}</p>
-<h2>Your data</h2><p>If you add a startup or post a job we keep your email to contact you about it, and never show it. Voting sets a cookie so you can change your vote.</p><p>We count visits ourselves with a second cookie holding a random number. We store the pages seen, the day and the country, not your internet address, and delete them after 400 days. Nothing is shared with other companies, and there are no ads.</p><p>Country data comes from <a href="https://www.nro.net/">the NRO</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), prepared by <a href="https://github.com/sapics/ip-location-db">ip-location-db</a>.</p></div>`;
+<h2>Your data</h2><p>If you add a startup or post a job we keep your email to contact you about it, and never show it. Voting sets a cookie so you can change your vote.</p><p>We count visits ourselves with a second cookie holding a random number. We store the pages seen, the day and the country, not your internet address, and delete them after 400 days. Nothing is shared with other companies, and there are no ads.</p><p>Country data comes from <a href="https://www.nro.net/" rel="noopener">the NRO</a> (<a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>), prepared by <a href="https://github.com/sapics/ip-location-db" rel="noopener">ip-location-db</a>.</p></div>`;
 
 export const login = (bad) => h`<div class="narrow"><h1>Admin</h1>${bad && h`<div class="errors" role="alert"><p>That password is not right.</p></div>`}<form class="form" method="post" action="/admin/login"><label>Password<input type="password" name="password" required autocomplete="current-password"></label><button class="btn">Log in</button></form></div>`;
 const act = (kind, id, does, text, cls = 'plain') => h`<form method="post" action="/admin/${kind}/${id}/${does}"><button class="btn ${cls}">${text}</button></form>`;

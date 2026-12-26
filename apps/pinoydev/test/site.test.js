@@ -127,6 +127,14 @@ test('countries and bot names', () => {
   assert.equal(botName(''), 'No browser name'); assert.equal(botName('curl/8'), 'Scripts and tools'); assert.equal(botName('SomethingBot/1'), 'Other bots');
 });
 
+test('links to other websites open a new tab, our own do not', async () => {
+  let outside = 0;
+  for (const p of ['/', '/startups/acme', '/news', '/jobs', '/about']) for (const [a, url] of (await (await get(p)).text()).matchAll(/<a [^>]*href="([^"]*)"[^>]*>/g)) {
+    const other = /^https?:/.test(url) && !url.startsWith('http://localhost:3000'); outside += other;
+    assert.equal(a.includes('target="_blank"'), other, `${p}: ${a}`); if (other) assert.match(a, /rel="[^"]*noopener/);
+  }
+  assert.ok(outside >= 5);
+});
 test('SEO: every public page is described, and the sitemap follows the database', async () => {
   const map = await (await get('/sitemap.xml')).text(), urls = [...map.matchAll(/<loc>([^<]+)/g)].map((m) => m[1].replace(/&amp;/g, '&').replace('http://localhost:3000', ''));
   assert.ok(urls.includes('/startups/acme') && urls.includes('/news/alpha-gets-5m') && urls.includes('/startups?category=AI')); assert.ok(!urls.some((u) => /beta-has|admin/.test(u)), 'no drafts or admin');
